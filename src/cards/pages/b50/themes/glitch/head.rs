@@ -1,0 +1,195 @@
+use aurorix_render::skia_safe::{canvas::SrcRectConstraint, ClipOp, Paint, Rect};
+use aurorix_render::{CanvasKit, TextStyle};
+
+use crate::cards::avatar;
+use crate::cards::pages::b50::{header, header_stats, B50Input};
+use crate::cards::sketch;
+
+use super::super::board_name;
+use super::{
+    area, bars, frame, mono, split, text, BARS_H, CYAN, DIM, LINE, M, PANEL, STATUS_H, STATUS_TOP, W,
+    WHITE,
+};
+
+const ART: (f32, f32, f32, f32) = (2200.0, 100.0, 320.0, 352.0);
+
+const AVATAR_CX: f32 = 165.0;
+
+const AVATAR_CY: f32 = 214.0;
+
+const AVATAR_R: f32 = 78.0;
+
+const TEXT_X: f32 = 392.0;
+
+const TEXT_LIMIT: f32 = 2120.0;
+
+const NAME_BASE: f32 = 210.0;
+
+const CODE_BASE: f32 = 272.0;
+
+const STAT_COLS: usize = 3;
+
+const STAT_PITCH: f32 = 680.0;
+
+const STAT_LABEL: f32 = 344.0;
+
+const STAT_VALUE: f32 = 398.0;
+
+pub(crate) fn paint(kit: &CanvasKit<'_>, input: &B50Input) {
+    bars(kit, 0.0, BARS_H);
+    status(kit, input);
+    identity(kit, input);
+    character(kit, input);
+    profile(kit, input);
+}
+
+fn status(kit: &CanvasKit<'_>, input: &B50Input) {
+    let strip = area(0.0, STATUS_TOP, W, STATUS_H);
+    kit.fill_rect(strip, PANEL);
+    kit.fill_rect(area(0.0, STATUS_TOP, W, 1.0), LINE);
+    kit.fill_rect(area(0.0, strip.bottom() - 1.0, W, 1.0), LINE);
+    let name = board_name(input);
+    let label = format!("SYS // ARC-{name}");
+    let label_style = mono(26.0, CYAN);
+    let label_text = sketch::ellipsize(kit, &label_style, label.as_str(), W - M * 2.0 - 520.0);
+    sketch::text(
+        kit,
+        &label_style,
+        label_text.as_str(),
+        M,
+        STATUS_TOP + 46.0,
+        CYAN,
+    );
+    sketch::text_right(
+        kit,
+        &mono(22.0, DIM),
+        "ERR // 0x0A4F // FRAME DROP",
+        W - M,
+        STATUS_TOP + 46.0,
+        DIM,
+    );
+}
+
+fn identity(kit: &CanvasKit<'_>, input: &B50Input) {
+    let badge = avatar::Avatar::new(input.badge.avatar.as_deref())
+        .with_ptt(input.ptt.or(input.badge.ptt))
+        .with_frame(input.rank_frame)
+        .with_global_rank(input.badge.global_rank);
+    avatar::draw(kit, AVATAR_CX, AVATAR_CY, AVATAR_R, &badge);
+    let name_style = mono(72.0, WHITE);
+    let name = match input.badge.name.trim().is_empty() {
+        true => String::from("UNKNOWN"),
+        false => input.badge.name.to_uppercase(),
+    };
+    let room = TEXT_LIMIT - TEXT_X;
+    let name = sketch::ellipsize(kit, &name_style, name.as_str(), room);
+    split(kit, 72.0, name.as_str(), TEXT_X, NAME_BASE, WHITE);
+    torn(kit, &name_style, name.as_str(), TEXT_X, NAME_BASE);
+    let code = spaced_code(input.friend_code.as_str());
+    sketch::text(kit, &mono(44.0, WHITE), code.as_str(), TEXT_X, CODE_BASE, WHITE);
+}
+
+fn spaced_code(code: &str) -> String {
+    let digits: Vec<char> = code.chars().filter(|ch| ch.is_ascii_digit()).collect();
+    if digits.is_empty() {
+        return String::from("--- --- ---");
+    }
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, ch) in digits.iter().enumerate() {
+        let remain = digits.len() - index;
+        if index > 0 && remain.is_multiple_of(3) {
+            out.push(' ');
+        }
+        out.push(*ch);
+    }
+    out
+}
+
+fn torn(kit: &CanvasKit<'_>, style: &TextStyle, value: &str, x: f32, baseline: f32) {
+    let band: Rect = area(x - 320.0, baseline - 70.0, 2100.0, 24.0);
+    let canvas = kit.canvas();
+    canvas.save();
+    canvas.clip_rect(band, ClipOp::Intersect, true);
+    sketch::text(kit, style, value, x + 9.0, baseline, WHITE);
+    canvas.restore();
+}
+
+fn profile(kit: &CanvasKit<'_>, input: &B50Input) {
+    let items: Vec<(String, String)> = header_stats(input, &input.board_rows())
+        .into_iter()
+        .take(STAT_COLS)
+        .collect();
+    let label_style = text(16.0, DIM);
+    let value_style = mono(44.0, WHITE);
+    for (index, (name, value)) in items.iter().enumerate() {
+        let x = M + STAT_PITCH * index as f32;
+        let upper = name.to_uppercase();
+        let label = sketch::ellipsize(kit, &label_style, upper.as_str(), STAT_PITCH - 60.0);
+        sketch::text(kit, &label_style, label.as_str(), x, STAT_LABEL, DIM);
+        let value = readout(value.as_str());
+        let value = sketch::ellipsize(kit, &value_style, value.as_str(), STAT_PITCH - 60.0);
+        sketch::text(kit, &value_style, value.as_str(), x, STAT_VALUE, WHITE);
+    }
+}
+
+fn readout(value: &str) -> String {
+    if !value.contains('.') {
+        return value.to_string();
+    }
+    match value.parse::<f64>() {
+        Ok(number) if number.is_finite() => format!("{number:.4}"),
+        _ => value.to_string(),
+    }
+}
+
+fn character(kit: &CanvasKit<'_>, input: &B50Input) {
+    let theme = input.theme.b50();
+    let key = input
+        .badge
+        .character
+        .as_deref()
+        .filter(|key| !key.is_empty())
+        .unwrap_or(theme.character.default_key.as_str());
+    let box_ = area(ART.0, ART.1, ART.2, ART.3);
+    kit.fill_rect(box_, PANEL);
+    frame(kit, box_, LINE);
+    let Ok(texture) = kit.asset(key) else {
+        return;
+    };
+    let Some(image) = texture.image() else {
+        return;
+    };
+    let Some((cx, cy, cw, ch)) = header::content_box_cached(image, key) else {
+        return;
+    };
+    if cw <= 0.0 || ch <= 0.0 {
+        return;
+    }
+    let inner = area(
+        box_.left() + 10.0,
+        box_.top() + 10.0,
+        box_.width() - 20.0,
+        box_.height() - 20.0,
+    );
+    let scale = (inner.width() / cw).min(inner.height() / ch);
+    let target = area(
+        inner.left() + (inner.width() - cw * scale) / 2.0,
+        inner.top() + inner.height() - ch * scale,
+        cw * scale,
+        ch * scale,
+    );
+    let source = Rect::from_xywh(cx, cy, cw, ch);
+    let canvas = kit.canvas();
+    canvas.save();
+    canvas.clip_rect(inner, ClipOp::Intersect, true);
+    canvas.draw_image_rect_with_sampling_options(
+        image,
+        Some((&source, SrcRectConstraint::Fast)),
+        target,
+        aurorix_render::skia_safe::SamplingOptions::from(
+            aurorix_render::skia_safe::FilterMode::Linear,
+        ),
+        &Paint::default(),
+    );
+    canvas.restore();
+}

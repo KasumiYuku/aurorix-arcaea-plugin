@@ -390,7 +390,20 @@ pub async fn resolve_song(
     region: Region,
     query: &str,
 ) -> Result<Option<ResolvedSong>, dto::BackendError> {
-    find_song(backend, region, query).await
+    match crate::index::resolve(region, query) {
+        Some(found) => Ok(Some(found)),
+        None => {
+            refresh_index(region, query);
+            find_song(backend, region, query).await
+        }
+    }
+}
+
+fn refresh_index(region: Region, query: &str) {
+    if query.trim().is_empty() {
+        return;
+    }
+    crate::index::request_refresh(region);
 }
 
 pub async fn resolve_song_full(
@@ -399,6 +412,11 @@ pub async fn resolve_song_full(
     query: &str,
     full: &str,
 ) -> Result<Option<ResolvedSong>, dto::BackendError> {
+    let probe = full.trim();
+    let probe = if probe.is_empty() { query } else { probe };
+    if let Some(found) = crate::index::resolve(region, probe) {
+        return Ok(Some(found));
+    }
     if let Some(found) = find_song(backend, region, query).await? {
         return Ok(Some(found));
     }

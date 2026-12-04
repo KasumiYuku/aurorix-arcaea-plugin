@@ -35,7 +35,7 @@ pub use ptt::{
 };
 
 pub use song::{
-    normalize, resolve, resolve_hits, score_song, search, Chart, MatchKind, Song, SongHit, SongMatch,
+    normalize, resolve_hits, Chart, MatchKind, Song, SongHit, SongMatch,
     ALTERNATIVES_LIMIT, ALTERNATIVES_SHOWN, NEAR_BAND,
 };
 

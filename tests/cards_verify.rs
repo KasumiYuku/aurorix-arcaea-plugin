@@ -1334,6 +1334,7 @@ fn case_537(page: &GoSuggestPage) -> stats::SuggestInput {
             hint_count: hints.len(),
             pick_count,
             pool: page.total,
+            played: hints.len(),
             pushable: page.pushable,
         },
         note: page.section_note.clone(),

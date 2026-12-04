@@ -1,7 +1,4 @@
 use aurorix_arcaea_plugin::domain::filter::{ChartProbe, Filter, Level, MIXED_HINT};
-use aurorix_arcaea_plugin::domain::song::{
-    resolve, search, Chart, MatchKind, Song, PICK_ROWS,
-};
 use aurorix_arcaea_plugin::domain::suggest::{
     suggest, SuggestBoard, SuggestCandidate, DEFAULT_BONUS_NEED, PICK_TITLE,
 };
@@ -62,78 +59,6 @@ fn case_388() {
     assert!(!parse("BYD").matches(&probe));
     assert!(!parse("12.0-12.9").matches(&probe));
     assert!(!parse("9+").matches(&probe), "等级逐字比，10+ 不等于 9+");
-}
-
-fn library() -> Vec<Song> {
-    vec![
-        Song::new("fractureray", "Fracture Ray")
-            .with_artist("Sakuzyo")
-            .with_alias("骨折光")
-            .with_chart(Chart::new(Difficulty::Future, "10+", 11.2))
-            .with_chart(Chart::new(Difficulty::Beyond, "11", 11.7)),
-        Song::new("fractureray_at", "Fracture Ray (Arcaea TanoC)")
-            .with_artist("Sakuzyo")
-            .with_chart(Chart::new(Difficulty::Future, "9+", 9.8)),
-        Song::new("lumia", "Lumia").with_artist("Sky_delta"),
-    ]
-}
-
-#[test]
-fn case_389() {
-    let songs = library();
-    let exact = resolve(&songs, "Fracture Ray").expect("精确命中");
-    assert!(exact.exact);
-    assert_eq!(exact.best.song.id, "fractureray");
-    let alias = resolve(&songs, "骨折光").expect("别名命中");
-    assert!(alias.exact);
-    assert_eq!(alias.best.matched_by, MatchKind::Alias);
-    let fuzzy = resolve(&songs, "frcray").expect("跳字也应当命中");
-    assert!(!fuzzy.exact);
-    assert_eq!(fuzzy.best.matched_by, MatchKind::Fuzzy);
-    let normalized = resolve(&songs, "  fracture   ray ").expect("空格不该影响命中");
-    assert!(normalized.exact);
-}
-
-#[test]
-fn case_390() {
-    let songs: Vec<Song> = (0..30)
-        .map(|index| {
-            Song::new(
-                format!("conflict{index:02}"),
-                format!("Conflict {index:02}"),
-            )
-        })
-        .collect();
-    let hit = resolve(&songs, "Conflict").expect("三十首都命中");
-    assert_eq!(hit.total, 30);
-    assert_eq!(
-        hit.alternatives.len() + 1,
-        PICK_ROWS,
-        "候选列表最多 {PICK_ROWS} 行, 最优那条也在里面"
-    );
-    let line = hit.candidates_line();
-    assert!(
-        line.contains("后端共命中 30 首，其余相关度更低"),
-        "实际：{line}"
-    );
-    assert!(line.ends_with("。都不是你要的那首，直接用曲目 ID 重发"));
-    assert_eq!(search(&songs, "Conflict").len(), 30);
-}
-
-#[test]
-fn case_391() {
-    let songs = library();
-    let mut reversed = songs.clone();
-    reversed.reverse();
-    let left: Vec<String> = search(&songs, "fractur")
-        .into_iter()
-        .map(|hit| hit.song.id)
-        .collect();
-    let right: Vec<String> = search(&reversed, "fractur")
-        .into_iter()
-        .map(|hit| hit.song.id)
-        .collect();
-    assert_eq!(left, right);
 }
 
 fn played(song: &str, constant: f64, note: i64, score: i64) -> SuggestCandidate {

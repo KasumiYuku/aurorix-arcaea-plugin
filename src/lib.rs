@@ -6,6 +6,7 @@ pub mod backend;
 pub mod commands;
 pub mod cards;
 pub mod domain;
+pub mod index;
 pub mod model;
 pub mod repo;
 pub mod templates;
@@ -86,6 +87,15 @@ pub async fn install_with_report(
     notes.push(format!(
         "预热 字体 {} · 模板 {} · 贴图 {} · 缺失 {}",
         warm.fonts, warm.templates, warm.textures, warm.missing
+    ));
+    let index = crate::index::install(backend.clone());
+    notes.push(format!(
+        "本地曲库索引 {}",
+        if index.ready(crate::model::Region::Intl) {
+            "已就绪"
+        } else {
+            "后台同步中"
+        }
     ));
     let commands = crate::commands::plugin(crate::commands::Services::new(backend.clone()));
     let tips = crate::commands::hints::install(&commands.commands)

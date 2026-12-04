@@ -9,6 +9,7 @@ description = "Arcaea 查询与渲染插件"
 [workspace]
 
 [dependencies]
+arc-swap = "1"
 aurorix-buttons = { path = "../../Aurorix-Rust/crates/aurorix-buttons" }
 aurorix-core = { path = "../../Aurorix-Rust/crates/aurorix-core" }
 aurorix-db = { path = "../../Aurorix-Rust/crates/aurorix-db" }

@@ -136,6 +136,7 @@ fn suggest_board(records: &[dto::ScoreRecord]) -> SuggestBoard {
         hint_count,
         pick_count,
         pool: hint_count,
+        played: hint_count,
         pushable: pick_count,
     }
 }

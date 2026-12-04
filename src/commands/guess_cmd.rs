@@ -582,16 +582,18 @@ async fn answer_step(
     round: Round,
     text: &str,
 ) -> Result<Option<Outgoing>, PluginError> {
-    let query = SongQuery::new(text).with_limit(DEFAULT_SEARCH_LIMIT);
-    let search = match ctx.backend.songs(ctx.region, query).await {
-        Ok(search) => search,
-        Err(error) => return Ok(Some(reply::fail(error.user_message()))),
+    let correct = match crate::index::judge(ctx.region, text, &round.song_id) {
+        Some(verdict) => verdict,
+        None => {
+            let query = SongQuery::new(text).with_limit(DEFAULT_SEARCH_LIMIT);
+            let search = match ctx.backend.songs(ctx.region, query).await {
+                Ok(search) => search,
+                Err(error) => return Ok(Some(reply::fail(error.user_message()))),
+            };
+            search.items.iter().any(|hit| same_song(&hit.song, &round))
+        }
     };
-    if !search
-        .items
-        .iter()
-        .any(|hit| same_song(&hit.song, &round))
-    {
+    if !correct {
         return Ok(Some(reply::notice(WRONG).supersede(SAID_SLOT)));
     }
     let round = finish(key).unwrap_or(round);

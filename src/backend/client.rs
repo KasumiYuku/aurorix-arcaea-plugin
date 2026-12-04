@@ -710,6 +710,13 @@ impl ArcBackendNext {
         decode_json(body.as_ref(), "曲库响应")
     }
 
+    pub async fn catalogue(&self, region: Region) -> Result<SongSearch, BackendError> {
+        let body = self
+            .get_bytes(region, "/v1/songs", self.conn_timeout())
+            .await?;
+        decode_json(body.as_ref(), "曲库响应")
+    }
+
     pub async fn song(&self, region: Region, song_id: &str) -> Result<Song, BackendError> {
         let song = encode_segment(song_id)?;
         let path = format!("/v1{}/songs/{song}", region_prefix(region));

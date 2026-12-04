@@ -55,6 +55,15 @@ impl<'a> Ctx<'a> {
     pub fn repo(&self) -> Option<crate::repo::ArcaeaRepo> {
         self.inv.plugin_db().map(crate::repo::ArcaeaRepo::from_db)
     }
+
+    pub fn conv(&self) -> String {
+        match self.inv.scene {
+            aurorix_core::Scene::Group | aurorix_core::Scene::Channel => {
+                format!("g:{}", self.inv.target.id)
+            }
+            _ => format!("u:{}", self.inv.user),
+        }
+    }
 }
 
 macro_rules! on_arg {

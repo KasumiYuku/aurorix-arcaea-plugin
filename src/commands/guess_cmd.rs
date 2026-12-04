@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use aurorix_core::{FairDeck, Scene};
+use aurorix_core::FairDeck;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use aurorix_plugin::Invocation;
@@ -119,10 +119,7 @@ fn picks() -> &'static Mutex<HashMap<String, Instant>> {
 }
 
 fn state_key(ctx: &Ctx<'_>) -> String {
-    match ctx.inv.scene {
-        Scene::Group | Scene::Channel => format!("g:{}", ctx.inv.target.id),
-        Scene::C2c | Scene::Dm => format!("u:{}", ctx.inv.user),
-    }
+    ctx.conv()
 }
 
 fn step_of(text: &str) -> Option<Step> {
@@ -189,8 +186,7 @@ pub struct Stage {
 }
 
 fn deck() -> &'static FairDeck {
-    static DECK: OnceLock<FairDeck> = OnceLock::new();
-    DECK.get_or_init(FairDeck::new)
+    crate::deck()
 }
 
 pub fn op_plan(seed: i64) -> Vec<&'static str> {
@@ -348,30 +344,47 @@ async fn theme_of(ctx: &Ctx<'_>) -> Theme {
     }
 }
 
-fn jackets() -> &'static std::collections::HashSet<String> {
-    static SET: OnceLock<std::collections::HashSet<String>> = OnceLock::new();
-    SET.get_or_init(|| {
-        let mut out: std::collections::HashSet<String> = std::collections::HashSet::new();
-        let Ok(entries) = std::fs::read_dir(crate::assets_root().join("jackets")) else {
-            return out;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if let Some(stem) = path.file_stem().and_then(|name| name.to_str()) {
-                out.insert(stem.to_string());
-            }
+fn jacket_set() -> &'static std::sync::RwLock<std::collections::HashSet<String>> {
+    static SET: OnceLock<std::sync::RwLock<std::collections::HashSet<String>>> = OnceLock::new();
+    SET.get_or_init(|| std::sync::RwLock::new(scan_jackets()))
+}
+
+fn scan_jackets() -> std::collections::HashSet<String> {
+    let mut out: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let Ok(entries) = std::fs::read_dir(crate::assets_root().join("jackets")) else {
+        return out;
+    };
+    for entry in entries.flatten() {
+        if let Some(stem) = entry.path().file_stem().and_then(|name| name.to_str()) {
+            out.insert(stem.to_string());
         }
-        out
-    })
+    }
+    out
+}
+
+pub fn reload_jackets() -> usize {
+    let fresh = scan_jackets();
+    let total = fresh.len();
+    let mut guard = jacket_set()
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    *guard = fresh;
+    total
+}
+
+fn has_jacket(names: &std::collections::HashSet<String>, id: &str) -> bool {
+    names.contains(id)
 }
 
 fn draw_local(ctx: &Ctx<'_>) -> Option<Song> {
     let snapshot = crate::index::global()?.snapshot(ctx.region)?;
-    let covers = jackets();
+    let covers = jacket_set()
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let songs: Vec<&Song> = snapshot
         .songs()
         .map(|song| song.as_ref())
-        .filter(|song| covers.contains(&song.song_id))
+        .filter(|song| has_jacket(&covers, &song.song_id))
         .collect();
     if songs.is_empty() {
         return None;
@@ -381,6 +394,21 @@ fn draw_local(ctx: &Ctx<'_>) -> Option<Song> {
         .map(|song| aurorix_core::deck_tag(&song.song_id))
         .collect();
     let session = format!("{}:guess", state_key(ctx));
+    let index = deck().draw(&session, &tags)?;
+    Some(songs[index].clone())
+}
+
+pub fn draw_any(ctx: &Ctx<'_>) -> Option<Song> {
+    let snapshot = crate::index::global()?.snapshot(ctx.region)?;
+    let songs: Vec<&Song> = snapshot.songs().map(|song| song.as_ref()).collect();
+    if songs.is_empty() {
+        return None;
+    }
+    let tags: Vec<u64> = songs
+        .iter()
+        .map(|song| aurorix_core::deck_tag(&song.song_id))
+        .collect();
+    let session = format!("{}|rand|*", ctx.conv());
     let index = deck().draw(&session, &tags)?;
     Some(songs[index].clone())
 }
@@ -667,7 +695,7 @@ mod tests {
     use super::*;
     use crate::backend::{ArcBackendNext, BackendConfig, Song as DtoSong};
     use crate::model::Region;
-    use aurorix_core::Target;
+    use aurorix_core::{Scene, Target};
     use aurorix_plugin::Invocation;
 
     fn backend() -> &'static ArcBackendNext {

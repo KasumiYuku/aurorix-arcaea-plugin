@@ -185,14 +185,23 @@ pub async fn rand(ctx: &Ctx<'_>, arg: &str) -> Result<Option<Outgoing>, PluginEr
     let mut query = SongQuery::new(text)
         .with_sort("random")
         .with_limit(1);
-    if !dsl.is_empty() {
+    let filtered = !dsl.is_empty();
+    if filtered {
         query = query.with_filter(dsl);
     }
-    let result = match ctx.backend.songs(ctx.region, query).await {
-        Ok(result) => result,
-        Err(error) => return Ok(Some(reply::fail(error.user_message()))),
+    let local = if !filtered {
+        crate::commands::guess_cmd::draw_any(ctx)
+    } else {
+        None
     };
-    let Some(hit) = result.items.first() else {
+    let picked = match local {
+        Some(song) => Some(song),
+        None => match ctx.backend.songs(ctx.region, query).await {
+            Ok(result) => result.items.first().map(|hit| hit.song.clone()),
+            Err(error) => return Ok(Some(reply::fail(error.user_message()))),
+        },
+    };
+    let Some(picked) = picked else {
         let condition = parsed
             .as_ref()
             .map(domain::Filter::describe)
@@ -206,7 +215,6 @@ pub async fn rand(ctx: &Ctx<'_>, arg: &str) -> Result<Option<Outgoing>, PluginEr
             "没有符合条件的曲目（{condition}），可以放宽一点条件再试"
         ))));
     };
-    let picked = hit.song.clone();
     let Some(difficulty) = wanted.or_else(|| preferred_chart(&picked)) else {
         return Ok(Some(reply::notice("这首曲目还没有录入谱面")));
     };

@@ -147,7 +147,10 @@ async fn refresh_index(ctx: &Ctx<'_>) {
 
 fn report_refresh(result: Result<usize, String>) {
     match result {
-        Ok(total) => eprintln!("arcaea 曲库同步后本地索引已刷新 {total} 首"),
+        Ok(total) => {
+            let jackets = crate::commands::guess_cmd::reload_jackets();
+            eprintln!("arcaea 曲库同步后本地索引已刷新 {total} 首, 曲绘缓存 {jackets} 张");
+        }
         Err(error) => eprintln!("arcaea 曲库同步后刷新本地索引失败：{error}"),
     }
 }

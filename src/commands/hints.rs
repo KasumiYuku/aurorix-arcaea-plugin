@@ -117,6 +117,8 @@ pub const NO_FOOTER: [&str; 26] = [
     "score.play.none",
 ];
 
+pub const NO_FOOTER_PREFIXES: [&str; 4] = ["account.", "guess.", "clip.", "letter."];
+
 const INTL_ROOT: &str = "/a";
 
 const CN_ROOT: &str = "/ca";
@@ -387,7 +389,11 @@ pub fn skipped(template_id: &str) -> bool {
 }
 
 pub fn whitelisted(template_id: &str) -> bool {
-    NO_FOOTER.contains(&short_id(template_id))
+    let short = short_id(template_id);
+    NO_FOOTER.contains(&short)
+        || NO_FOOTER_PREFIXES
+            .iter()
+            .any(|prefix| short.starts_with(prefix))
 }
 
 fn member(spec: &CommandSpec) -> bool {

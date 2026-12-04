@@ -1452,24 +1452,6 @@ impl TrendInput {
         self.bounds = bounds.to_vec();
         self
     }
-
-    fn art_key(&self) -> String {
-        if !self.backdrop.is_empty() {
-            return format!("jackets/{}.jpg", self.backdrop);
-        }
-        let first = self.points.first().map(|p| p.label.as_str()).unwrap_or("");
-        let last = self.points.last();
-        let value = format!("{:.3}", last.map(|p| p.value).unwrap_or(0.0));
-        let parts = [
-            "trend",
-            first,
-            last.map(|p| p.label.as_str()).unwrap_or(""),
-            value.as_str(),
-        ];
-        jacket_pool::ledger_art(&parts)
-            .map(|id| format!("jackets/{id}.jpg"))
-            .unwrap_or_default()
-    }
 }
 
 impl Default for TrendInput {
@@ -1489,7 +1471,6 @@ struct CurveScale {
 struct TrendPlan {
     height: f32,
     last_bottom: f32,
-    block: Block,
     plot: Rect,
 }
 
@@ -2332,7 +2313,7 @@ mod tests {
                 .collect(),
         );
         let plan = trend_plan();
-        assert!((TREND_CURVE_H - 660.0 * 0.75 * K).abs() < 0.01);
+        assert!((TREND_CURVE_H - 700.0 * 0.75 * K).abs() < 0.01);
         assert!((plan.plot.width() - (LEDGER_W - 2.0 * MARGIN_X)).abs() < 0.01);
         let request = trend_request(&input);
         assert_eq!(request.width, TREND_WIDTH);

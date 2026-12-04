@@ -11,17 +11,15 @@ use crate::cards::{CardKind, player, sketch};
 
 pub const TREND_WIDTH: i32 = 1080;
 
-pub(super) const PROFILE_AXIS_GUTTER: f32 = 64.0 * 0.75 * K;
+pub(super) const PROFILE_AXIS_GUTTER: f32 = 104.0 * 0.75 * K;
 
-pub(super) const TREND_CURVE_H: f32 = 660.0 * 0.75 * K;
+pub(super) const TREND_CURVE_H: f32 = 700.0 * 0.75 * K;
 
-const TREND_BLOCK_GAP: f32 = 14.0 * 0.75 * K;
+const TREND_BLOCK_GAP: f32 = 42.0 * 0.75 * K;
 
-const TREND_PLOT_PAD: f32 = 40.0;
+const TREND_PLOT_PAD_TOP: f32 = 96.0;
 
-const TREND_ART_OPACITY: f32 = 0.15;
-
-const TREND_ART_SIGMA: f32 = 4.0;
+const TREND_PLOT_PAD_BOTTOM: f32 = 34.0;
 
 const TREND_STROKE_W: f32 = 2.0;
 
@@ -35,17 +33,13 @@ const TREND_NODE_GLOW_R: f32 = 9.5;
 
 const TREND_AXIS_SIZE: f32 = SIZE_XS;
 
-const TREND_AXIS_LABEL_GAP: f32 = 12.0 * 0.75 * K;
+const TREND_AXIS_LABEL_GAP: f32 = 30.0 * 0.75 * K;
 
 const TREND_TIME_SIZE: f32 = SIZE_XS * 0.86;
 
 const TREND_LABEL_NEAR_GAP: f32 = 10.0;
 
-const TREND_LABEL_END_GAP: f32 = 12.0;
-
-const TREND_LABEL_STACK: f32 = 16.0;
-
-const TREND_LABEL_FLOOR_CLEARANCE: f32 = 22.0;
+const TREND_LABEL_END_GAP: f32 = 26.0;
 
 const TREND_VALUE_SIZE: f32 = SIZE_XS * 0.92;
 
@@ -59,9 +53,11 @@ const TREND_CHIP_PAD: f32 = 9.0 * 0.75 * K;
 
 const TREND_CHIP_SEAM: f32 = 5.0 * 0.75 * K;
 
+const TREND_CHIP_REACH: f32 = TREND_NODE_GLOW_R + 4.0;
+
 const CURVE_MIN_SPAN: f64 = 0.005;
 
-const CURVE_VIEW_PAD: f64 = 0.15;
+const CURVE_VIEW_PAD: f64 = 0.09;
 
 const CURVE_TICKS_MIN: usize = 4;
 
@@ -73,25 +69,26 @@ const CURVE_STEP_LADDER: [f64; 11] = [
 
 const CURVE_STEP_FLOOR: f64 = 1e-6;
 
-const CURVE_INK: Color = Color::new(0x36, 0x2E, 0x6B, 0xFF);
+const CURVE_FLAT_EPS: f64 = 1e-9;
+
+const CURVE_FLAT_SPAN: f64 = 0.12;
+
+const CURVE_INK: Color = Color::new(0x3A, 0x33, 0x71, 0xFF);
 
 const CURVE_HALO: Color = Color::new(0xFF, 0xFF, 0xFF, 0x8C);
 
-const TREND_RULE: Color = Color::new(0xC5, 0xC8, 0xD4, 0xFF);
+const TREND_RULE: Color = Color::new(0xDC, 0xDE, 0xE6, 0xFF);
 
-const TREND_RULE_CURRENT: Color = Color::new(0xA9, 0xAE, 0xC0, 0xFF);
+const TREND_RULE_CURRENT: Color = Color::new(0xB9, 0xBD, 0xCB, 0xFF);
 
-const CURVE_AXIS_INK: Color = Color::new(0x30, 0x2A, 0x54, 0xFF);
+const TREND_RULE_FAINT: Color = Color::new(0xE2, 0xE4, 0xEA, 0xFF);
 
-const TREND_LABEL_INK: Color = Color::new(0x2A, 0x30, 0x42, 0xFF);
-
-const TREND_STAMP_INK: Color = Color::new(0x66, 0x6C, 0x7A, 0xFF);
-
+const CURVE_AXIS_INK: Color = Color::new(0x6E, 0x6A, 0x80, 0xFF);
 const CURVE_GHOST_INK: Color = Color::new(0x5A, 0x4F, 0x6A, 0xA6);
 
-const TREND_BAND_INK: Color = Color::new(0x37, 0x46, 0x73, 0xFF);
+const TREND_BAND_INK: Color = Color::new(0x4A, 0x3E, 0x96, 0xFF);
 
-const TREND_BAND_PEAK_A: u8 = 0x21;
+const TREND_BAND_PEAK_A: u8 = 0x42;
 
 const TREND_BAND_BASE_A: u8 = 0x00;
 
@@ -99,21 +96,15 @@ const TREND_BOUND_ON: f32 = 14.0;
 
 const TREND_BOUND_OFF: f32 = 8.0;
 
-const KICKER_TREND: &str = "POTENTIAL";
-
 const TREND_YEAR_SPAN: i64 = 180 * TREND_MINUTE_PER_DAY;
 
 const TREND_SAMPLE_LIMIT: usize = 220;
 
-const TREND_SAMPLE_TARGET: usize = 200;
+const TREND_SAMPLE_TARGET: usize = 140;
 
 const TREND_SHAPE_SCALE: f32 = 2.0;
 
 const TREND_SHAPE_PAD: f32 = 8.0;
-
-const TREND_FEATHER_EDGE: f32 = 0.07;
-
-const TREND_FEATHER_INK: Color = Color::new(0xFF, 0xFF, 0xFF, 0xFF);
 
 fn curve_clean(value: f64) -> f64 {
     if value.abs() < 1e-9 {
@@ -170,6 +161,16 @@ pub(super) fn build_curve_scale(points: &[TrendPoint]) -> CurveScale {
         y_min = y_min.min(point.value);
         y_max = y_max.max(point.value);
     }
+    if y_max - y_min < CURVE_FLAT_EPS {
+        let half = CURVE_FLAT_SPAN * 0.5;
+        let view_min = curve_clean(y_min - half);
+        let view_max = curve_clean(y_max + half);
+        return CurveScale {
+            lo: view_min,
+            hi: view_max,
+            ticks: curve_ticks(view_min, view_max, curve_step(view_min, view_max)),
+        };
+    }
     let span = (y_max - y_min).max(CURVE_MIN_SPAN);
     let view_min = curve_clean(y_min - span * CURVE_VIEW_PAD);
     let view_max = curve_clean(y_max + span * CURVE_VIEW_PAD);
@@ -182,22 +183,14 @@ pub(super) fn build_curve_scale(points: &[TrendPoint]) -> CurveScale {
 }
 
 pub(super) fn trend_plan() -> TrendPlan {
-    let grid_top = player_bottom(compact_center_y()) + COMPACT_GRID_GAP;
-    let mut plan = TrendPlan::default();
-    let mut flow = Flow::new(grid_top);
-    let mut block = Block::default();
-    let top = flow.open(&mut block);
-    plan.plot = area(
-        MARGIN_X,
-        top + TREND_BLOCK_GAP,
-        LEDGER_W - 2.0 * MARGIN_X,
-        TREND_CURVE_H,
-    );
-    flow.advance(TREND_CURVE_H);
-    plan.block = block;
-    plan.last_bottom = flow.y;
-    plan.height = plan.last_bottom + FOOTER_H;
-    plan
+    let top = player_bottom(compact_center_y()) + COMPACT_GRID_GAP + TREND_BLOCK_GAP;
+    let plot = area(MARGIN_X, top, LEDGER_W - 2.0 * MARGIN_X, TREND_CURVE_H);
+    let last_bottom = plot.bottom() + PANEL_PAD_BOTTOM + PANEL_FOOT_GAP;
+    TrendPlan {
+        height: last_bottom + PANEL_FOOT_TAIL,
+        last_bottom,
+        plot,
+    }
 }
 
 pub fn trend_size(_input: &TrendInput) -> (i32, i32) {
@@ -221,7 +214,7 @@ pub fn trend_card(input: TrendInput) -> RenderCard {
     RenderCard::new(request, label, move |kit| paint_trend(kit, &input)).with_cache_key(cache_key)
 }
 
-const TREND_AXIS_TEXT_DY: f32 = 18.0 * 0.75 * K;
+const TREND_AXIS_TEXT_DY: f32 = 24.0 * 0.75 * K;
 
 pub(super) const TREND_LOCAL_OFFSET_MIN: i64 = 480;
 
@@ -475,9 +468,6 @@ fn trend_head_note(input: &TrendInput) -> String {
     if let Some(span) = &input.span {
         parts.push(span.clone());
     }
-    if let Some(value) = input.recent7 {
-        parts.push(format!("近 7 天 {}", signed_curve(value)));
-    }
     parts.join(" · ")
 }
 
@@ -496,22 +486,6 @@ fn trend_bound_line(kit: &CanvasKit<'_>, left: f32, right: f32, y: f32, current:
         return;
     }
     dashed_rule(kit, left, right, y, 1.0, TREND_RULE);
-}
-
-fn paint_art(kit: &CanvasKit<'_>, key: &str, width: f32, height: f32) {
-    if key.is_empty() || width <= 0.0 || height <= 0.0 {
-        return;
-    }
-    let Ok(texture) = kit.asset(key) else {
-        return;
-    };
-    let Some(image) = texture.image() else {
-        return;
-    };
-    let rect = area(0.0, 0.0, width, height);
-    kit.layer(rect, TREND_ART_OPACITY, BlendMode::SrcOver, |inner| {
-        inner.cover_blurred(image, rect, TREND_ART_SIGMA);
-    });
 }
 
 fn lttb_indices(xs: &[f32], points: &[TrendPoint], target: usize) -> Vec<usize> {
@@ -603,32 +577,6 @@ fn band_gradient() -> aurorix_render::Gradient {
     ])
 }
 
-fn feather_gradient() -> aurorix_render::Gradient {
-    const STEPS: usize = 6;
-    let mut items: Vec<aurorix_render::GradientStop> = Vec::with_capacity(STEPS * 2 + 2);
-    for index in 0..=STEPS {
-        let t = index as f32 / STEPS as f32;
-        let eased = t * t * (3.0 - 2.0 * t);
-        items.push(aurorix_render::GradientStop::new(
-            TREND_FEATHER_EDGE * t,
-            with_alpha(TREND_FEATHER_INK, (eased * 255.0).round() as u8),
-        ));
-    }
-    items.push(aurorix_render::GradientStop::new(
-        1.0 - TREND_FEATHER_EDGE,
-        with_alpha(TREND_FEATHER_INK, 0xFF),
-    ));
-    for index in 0..=STEPS {
-        let t = index as f32 / STEPS as f32;
-        let eased = t * t * (3.0 - 2.0 * t);
-        items.push(aurorix_render::GradientStop::new(
-            1.0 - TREND_FEATHER_EDGE + TREND_FEATHER_EDGE * t,
-            with_alpha(TREND_FEATHER_INK, ((1.0 - eased) * 255.0).round() as u8),
-        ));
-    }
-    aurorix_render::Gradient::Linear(aurorix_render::LinearGradient::horizontal(items))
-}
-
 fn paint_band(kit: &CanvasKit<'_>, nodes: &[(f32, f32)], band_rect: Rect, bottom_y: f32) {
     let (Some(&first), Some(&last)) = (nodes.first(), nodes.last()) else {
         return;
@@ -649,13 +597,6 @@ fn paint_band(kit: &CanvasKit<'_>, nodes: &[(f32, f32)], band_rect: Rect, bottom
         paint.set_anti_alias(true);
         paint.set_shader(shader);
         inner.canvas().draw_path(&path, &paint);
-        let Ok(feather) = feather_gradient().shader(band_rect) else {
-            return;
-        };
-        let mut veil = aurorix_render::skia_safe::Paint::default();
-        veil.set_blend_mode(BlendMode::DstIn);
-        veil.set_shader(feather);
-        inner.canvas().draw_rect(band_rect, &veil);
     });
 }
 
@@ -663,7 +604,6 @@ fn paint_single(
     kit: &CanvasKit<'_>,
     nodes: &[(f32, f32)],
     value: &str,
-    stamp: &str,
     left: f32,
     right: f32,
     bottom_y: f32,
@@ -671,22 +611,52 @@ fn paint_single(
     let Some(&(_, y)) = nodes.first() else {
         return;
     };
-    let width = (right - left).max(0.0);
-    let band_top = y.min(bottom_y - 1.0);
-    let band_h = (bottom_y - band_top).max(1.0);
-    let _ = kit.fill_gradient(area(left, band_top, width, band_h), 0.0, &band_gradient());
-    dashed_rule(kit, left, right, y, 1.5, TREND_RULE_CURRENT);
-    let cx = left + width / 2.0;
-    paint_node(kit, (cx, y), TREND_NODE_R, true);
-    paint_single_capsule(kit, cx, y, value, stamp, left, right);
+    let cx = left + (right - left).max(0.0) / 2.0;
+    dashed_rule(kit, left, right, y, 1.0, TREND_RULE_CURRENT);
+    paint_node(kit, (cx, y), TREND_NODE_R * 1.35, true);
+    paint_anchor_label(
+        kit,
+        (cx, y),
+        value,
+        "",
+        true,
+        AnchorAlign::Center,
+        TREND_LABEL_NEAR_GAP,
+        left,
+        right,
+    );
+    let hint = "首个基线点 · 有变化后这里自动画出曲线";
+    let hint_style = font_text(TREND_AXIS_SIZE * 0.96, CURVE_GHOST_INK);
+    let hint_y = (y + 32.0).min(bottom_y - 12.0);
+    let hint_w = sketch::text_width(kit, &hint_style, hint);
+    sketch::fill_round(
+        kit,
+        area(
+            cx - hint_w * 0.5 - 8.0,
+            hint_y - TREND_AXIS_SIZE * 0.92,
+            hint_w + 16.0,
+            TREND_AXIS_SIZE * 1.42,
+        ),
+        3.0,
+        Color::new(0xFF, 0xFF, 0xFF, 0xF0),
+    );
+    sketch::text_center(kit, &hint_style, hint, cx, hint_y, CURVE_GHOST_INK);
 }
 
-fn paint_single_capsule(
+#[derive(Clone, Copy, PartialEq)]
+enum AnchorAlign {
+    Center,
+    Right,
+}
+
+fn paint_anchor_label(
     kit: &CanvasKit<'_>,
-    cx: f32,
-    y: f32,
+    node: (f32, f32),
     value: &str,
     stamp: &str,
+    above: bool,
+    align: AnchorAlign,
+    gap: f32,
     left: f32,
     right: f32,
 ) {
@@ -704,13 +674,21 @@ fn paint_single_capsule(
     let pad = TREND_CHIP_PAD * 1.3;
     let w = inner + pad * 2.0;
     let h = TREND_CHIP_H * 1.4;
-    let bottom = y - TREND_NODE_GLOW_R - 7.0 * 0.75 * K;
-    let top = bottom - h;
-    let x = (cx - w / 2.0).clamp(left, (right - w).max(left));
+    let x = match align {
+        AnchorAlign::Center => node.0 - w * 0.5,
+        AnchorAlign::Right => node.0 - w + pad * 0.5,
+    }
+    .clamp(left, (right - w).max(left));
+    let reach = gap.max(TREND_CHIP_REACH);
+    let top = match above {
+        true => node.1 - reach - h,
+        false => node.1 + reach,
+    };
+    paint_node(kit, node, 3.2, false);
     let rect = area(x, top, w, h);
-    sketch::fill_round(kit, rect, h * 0.42, Color::new(0xFF, 0xFF, 0xFF, 0xEC));
-    sketch::stroke_round(kit, rect, h * 0.42, 1.0, TREND_RULE_CURRENT);
-    let base = top + h * 0.5 + TREND_VALUE_SIZE * 1.16 * 0.34;
+    sketch::fill_round(kit, rect, 4.0, Color::new(0xFF, 0xFF, 0xFF, 0xF2));
+    sketch::stroke_round(kit, rect, 4.0, 1.0, TREND_RULE_CURRENT);
+    let base = top + h * 0.5 + TREND_VALUE_SIZE * 1.16 * 0.355;
     sketch::text(kit, &value_style, value, x + pad, base, CURVE_INK);
     if !stamp.is_empty() {
         sketch::text(
@@ -724,61 +702,12 @@ fn paint_single_capsule(
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum AnchorAlign {
-    Left,
-    Center,
-    Right,
-}
-
-fn paint_anchor_label(
-    kit: &CanvasKit<'_>,
-    node: (f32, f32),
-    value: &str,
-    stamp: &str,
-    above: bool,
-    align: AnchorAlign,
-    gap: f32,
-    left: f32,
-    right: f32,
-) {
-    let value_style = font_number(TREND_VALUE_SIZE, TREND_LABEL_INK);
-    let stamp_style = font_text(TREND_TIME_SIZE, TREND_STAMP_INK);
-    let vw = sketch::text_width(kit, &value_style, value);
-    let sw = match stamp.is_empty() {
-        true => 0.0,
-        false => sketch::text_width(kit, &stamp_style, stamp),
-    };
-    let width = vw.max(sw);
-    let x = match align {
-        AnchorAlign::Left => node.0,
-        AnchorAlign::Center => node.0 - width * 0.5,
-        AnchorAlign::Right => node.0 - width,
-    }
-    .clamp(left, (right - width).max(left));
-    let (value_base, stamp_base) = match above {
-        true => {
-            let foot = node.1 - gap;
-            (foot - TREND_LABEL_STACK, foot)
-        }
-        false => {
-            let head = node.1 + gap + TREND_VALUE_SIZE * 0.82;
-            (head, head + TREND_LABEL_STACK)
-        }
-    };
-    sketch::text(kit, &value_style, value, x, value_base, TREND_LABEL_INK);
-    if !stamp.is_empty() {
-        sketch::text(kit, &stamp_style, stamp, x, stamp_base, TREND_STAMP_INK);
-    }
-}
-
 fn paint_anchor_labels(
     kit: &CanvasKit<'_>,
     nodes: &[(f32, f32)],
     points: &[TrendPoint],
     left: f32,
     right: f32,
-    bottom_y: f32,
 ) {
     if nodes.len() != points.len() || points.len() < 2 {
         return;
@@ -790,24 +719,7 @@ fn paint_anchor_labels(
             peak = index;
         }
     }
-    let mut start_above = points[1].value <= points[0].value;
-    if !start_above {
-        let foot = nodes[0].1 + TREND_LABEL_NEAR_GAP + TREND_VALUE_SIZE * 0.82 + TREND_LABEL_STACK;
-        if bottom_y - foot < TREND_LABEL_FLOOR_CLEARANCE {
-            start_above = true;
-        }
-    }
-    paint_anchor_label(
-        kit,
-        nodes[0],
-        &format!("{:.3}", points[0].value),
-        &trend_stamp_text(&points[0]),
-        start_above,
-        AnchorAlign::Left,
-        TREND_LABEL_NEAR_GAP,
-        left,
-        right,
-    );
+    let window = (nodes.len() / 8).clamp(3, 40).min(last);
     if peak != 0
         && peak != last
         && (nodes[peak].0 - nodes[0].0).abs() >= TREND_PEAK_GAP
@@ -825,7 +737,7 @@ fn paint_anchor_labels(
             right,
         );
     }
-    let end_above = points[last - 1].value <= points[last].value;
+    let end_above = points[last].value > points[last - window].value;
     paint_anchor_label(
         kit,
         nodes[last],
@@ -865,43 +777,214 @@ fn draw_axis_labels(
     }
 }
 
+const OFFICIAL_BG: &str = "background/background1.jpg";
+
+const OFFICIAL_MARK: &str = "logo/headline-mark.png";
+
+const OFFICIAL_MARK_ASPECT: f32 = 3.113;
+
+const OFFICIAL_MARK_W: f32 = 285.0;
+
+const OFFICIAL_INK: Color = Color::new(0x34, 0x33, 0x3E, 0xFF);
+
+const OFFICIAL_SUB: Color = Color::new(0x44, 0x48, 0x56, 0xFF);
+
+const OFFICIAL_HAIR: Color = Color::new(0xDC, 0xDC, 0xDC, 0xFF);
+
+const OFFICIAL_CARD: Color = Color::new(0xFF, 0xFF, 0xFF, 0xFF);
+
+const OFFICIAL_PAGE: Color = Color::new(0xF6, 0xF5, 0xFA, 0xFF);
+
+const OFFICIAL_GROUND_ALPHA: f32 = 1.0;
+
+const OFFICIAL_GROUND_SIGMA: f32 = 4.0;
+
+const OFFICIAL_GROUND_STRETCH: f32 = 2.2;
+
+const BRAND_INK_A: Color = Color::new(0xB0, 0x1A, 0x6B, 0xFF);
+
+const BRAND_INK_B: Color = Color::new(0x84, 0x2C, 0x8B, 0xFF);
+
+const BRAND_INK_C: Color = Color::new(0x52, 0x40, 0xB0, 0xFF);
+
+const KPI_UP: Color = Color::new(0x3D, 0x95, 0x39, 0xFF);
+
+const KPI_DOWN: Color = Color::new(0xA9, 0x6A, 0x92, 0xFF);
+
+const KPI_VALUE_SIZE: f32 = 34.0 * 0.75 * K;
+
+const KPI_CHIP_SIZE: f32 = 13.0 * 0.75 * K;
+
+const KPI_META_SIZE: f32 = 13.0 * 0.75 * K;
+
+const KPI_CHIP_H: f32 = 22.0;
+
+const KPI_RULE: Color = Color::new(0xEE, 0xEE, 0xF2, 0xFF);
+
+const PANEL_PAD_X: f32 = 26.0;
+
+const PANEL_PAD_TOP: f32 = -10.0;
+
+const PANEL_PAD_BOTTOM: f32 = 16.0;
+
+const PANEL_FOOT_GAP: f32 = 20.0;
+
+const PANEL_FOOT_TEXT_DY: f32 = 24.0;
+
+const PANEL_FOOT_TAIL: f32 = 38.0;
+
+const FOOT_RULE_INK: Color = Color::new(0xD8, 0xD5, 0xE0, 0xFF);
+
+const CONTENT_INSET: f32 = PANEL_PAD_X - 22.0;
+
+const PANEL_RADIUS: f32 = 3.0;
+
+const BRAND_STRIP_H: f32 = 3.0;
+
+fn trend_foot(kit: &CanvasKit<'_>, y: f32, x0: f32, x1: f32) {
+    kit.fill_rect(area(x0, y, (x1 - x0).max(0.0), 1.0), FOOT_RULE_INK);
+    let style = font_text(SIZE_S, CURVE_GHOST_INK);
+    let stamp = format!("{FOOT_PREFIX}{}", now_stamp());
+    let base = y + PANEL_FOOT_TEXT_DY;
+    sketch::text(kit, &style, &stamp, x0, base, CURVE_GHOST_INK);
+    sketch::text_right(kit, &style, FOOT_SIGN, x1, base, CURVE_GHOST_INK);
+}
+
+fn official_ground(kit: &CanvasKit<'_>, width: f32, height: f32) {
+    let full = area(0.0, 0.0, width, height);
+    kit.fill_rect(full, OFFICIAL_PAGE);
+    let stage = area(0.0, 0.0, width, height * OFFICIAL_GROUND_STRETCH);
+    if let Ok(texture) = kit.asset(OFFICIAL_BG) {
+        if let Some(image) = texture.image() {
+            kit.layer(full, OFFICIAL_GROUND_ALPHA, BlendMode::SrcOver, |inner| {
+                inner.cover_blurred(image, stage, OFFICIAL_GROUND_SIGMA);
+            });
+        }
+    }
+    let veil = sketch::gradient_stops(&[
+        (0.0, Color::new(0xF8, 0xF7, 0xFB, 0x9C)),
+        (0.35, Color::new(0xF9, 0xF8, 0xFC, 0xB0)),
+        (0.75, Color::new(0xF9, 0xF8, 0xFC, 0xCC)),
+        (1.0, Color::new(0xF8, 0xF7, 0xFB, 0xE2)),
+    ]);
+    let _ = kit.fill_gradient(full, 0.0, &veil);
+}
+
+fn title_block(kit: &CanvasKit<'_>) {
+    let left = MARGIN_X - PANEL_PAD_X;
+    let mark_h = OFFICIAL_MARK_W / OFFICIAL_MARK_ASPECT;
+    let top = (compact_center_y() - mark_h * 0.5).max(10.0);
+    let _ = kit.draw_asset(OFFICIAL_MARK, area(left, top, OFFICIAL_MARK_W, mark_h), 0.0);
+    let title_style = font_number(40.0 * 0.75 * K, OFFICIAL_INK);
+    sketch::text(
+        kit,
+        &title_style,
+        "PLAYER TREND",
+        left + OFFICIAL_MARK_W * 0.198,
+        top + mark_h * 0.615,
+        OFFICIAL_INK,
+    );
+}
+
+fn official_panel(
+    kit: &CanvasKit<'_>,
+    plot: Rect,
+    value: &str,
+    delta: Option<f64>,
+    meta: &str,
+) -> Rect {
+    let panel = area(
+        plot.left() - PANEL_PAD_X,
+        plot.top() - PANEL_PAD_TOP,
+        plot.width() + PANEL_PAD_X * 2.0,
+        plot.height() + PANEL_PAD_TOP + PANEL_PAD_BOTTOM,
+    );
+    sketch::fill_round(kit, panel, PANEL_RADIUS, OFFICIAL_CARD);
+    sketch::stroke_round(kit, panel, PANEL_RADIUS, 1.0, OFFICIAL_HAIR);
+    brand_strip(kit, area(panel.left(), panel.top(), panel.width(), BRAND_STRIP_H));
+    let base = panel.top() + 34.0;
+    let mut cursor = panel.left() + 22.0;
+    if !value.is_empty() {
+        let style = font_number(KPI_VALUE_SIZE, OFFICIAL_INK);
+        sketch::text(kit, &style, value, cursor, base, OFFICIAL_INK);
+        cursor += sketch::text_width(kit, &style, value) + 14.0;
+    }
+    if let Some(delta) = delta {
+        let ink = match delta >= 0.0 {
+            true => KPI_UP,
+            false => KPI_DOWN,
+        };
+        let label = format!("7D  {}", signed_curve(delta));
+        let style = font_number(KPI_CHIP_SIZE, ink);
+        let width = sketch::text_width(kit, &style, label.as_str()) + 20.0;
+        let chip = area(
+            cursor,
+            base - KPI_CHIP_H * 0.5 - KPI_VALUE_SIZE * 0.36,
+            width,
+            KPI_CHIP_H,
+        );
+        sketch::fill_round(kit, chip, 3.0, with_alpha(ink, 0x24));
+        let chip_base = chip.top() + KPI_CHIP_H * 0.5 + KPI_CHIP_SIZE * 0.36;
+        sketch::text(kit, &style, label.as_str(), chip.left() + 10.0, chip_base, ink);
+    }
+    if !meta.is_empty() {
+        sketch::text_right(
+            kit,
+            &font_text(KPI_META_SIZE, OFFICIAL_SUB),
+            meta,
+            panel.right() - 22.0,
+            base,
+            OFFICIAL_SUB,
+        );
+    }
+    kit.fill_rect(
+        area(panel.left() + 22.0, panel.top() + 48.0, panel.width() - 44.0, 1.0),
+        KPI_RULE,
+    );
+    panel
+}
+
+fn brand_strip(kit: &CanvasKit<'_>, strip: Rect) {
+    let inks = [BRAND_INK_A, BRAND_INK_B, BRAND_INK_C];
+    let block = strip.width() / inks.len() as f32;
+    for (index, ink) in inks.iter().enumerate() {
+        let x = strip.left() + block * index as f32;
+        let width = match index + 1 == inks.len() {
+            true => strip.right() - x,
+            false => block,
+        };
+        kit.fill_rect(area(x, strip.top(), width.max(0.0), strip.height()), *ink);
+    }
+}
+
 pub fn paint_trend(kit: &CanvasKit<'_>, input: &TrendInput) {
     let plan = trend_plan();
     let width = TREND_WIDTH as f32;
     let height = trend_size(input).1 as f32;
     let right = LEDGER_W - MARGIN_X;
-    paper_backdrop(kit, width, height);
-    paint_art(kit, &input.art_key(), width, height);
-    let frame = LedgerFrame {
-        left: MARGIN_X,
-        right,
-        brand_right: false,
-        no_brand: true,
-        brand_rule_y: 0.0,
-    };
-    let (plate_w, plate_x) = plate_box(kit, &input.badge, right);
-    let plate_left = if plate_w > 0.0 { plate_x } else { 0.0 };
-    ledger_head(
-        kit,
-        &frame,
-        "PLAYER TREND",
-        trend_head_note(input).as_str(),
-        KICKER_TREND,
-        plate_left,
-    );
+    official_ground(kit, width, height);
+    title_block(kit);
     player::paint(
         kit,
         &block_of(&input.badge, right, compact_center_y()).with_rating(input.frame, None),
     );
-    section_head(
-        kit,
-        MARGIN_X,
-        right,
-        plan.block.title_base,
-        "",
-        "",
-        SECTION_RULE_STRONG,
-    );
+    let note = match input.points.as_slice() {
+        [only] => match trend_head_note(input).is_empty() {
+            true => trend_stamp_text(only),
+            false => trend_head_note(input),
+        },
+        [first, ..] => format!("{} · 起点 {:.3}", trend_head_note(input), first.value),
+        [] => trend_head_note(input),
+    };
+    let value = match input.points.last() {
+        Some(last) => format!("{:.3}", last.value),
+        None => String::new(),
+    };
+    let delta = match input.points.len() {
+        1 => None,
+        _ => input.recent7,
+    };
+    official_panel(kit, plan.plot, value.as_str(), delta, note.as_str());
     if input.points.is_empty() {
         sketch::text(
             kit,
@@ -911,13 +994,13 @@ pub fn paint_trend(kit: &CanvasKit<'_>, input: &TrendInput) {
             plan.plot.top() + 40.0 * 0.75 * K,
             INK_SUB,
         );
-        ledger_foot_dated(kit, plan.last_bottom, MARGIN_X, right);
+        trend_foot(kit, plan.last_bottom, MARGIN_X, right);
         return;
     }
-    let left = plan.plot.left() + 32.0 * 0.75 * K;
-    let right_edge = plan.plot.right() - PROFILE_AXIS_GUTTER;
-    let top_y = plan.plot.top() + TREND_PLOT_PAD;
-    let bottom_y = plan.plot.bottom() - TREND_PLOT_PAD;
+    let left = plan.plot.left() - CONTENT_INSET;
+    let right_edge = plan.plot.right() + CONTENT_INSET - PROFILE_AXIS_GUTTER;
+    let top_y = plan.plot.top() + TREND_PLOT_PAD_TOP;
+    let bottom_y = plan.plot.bottom() - TREND_PLOT_PAD_BOTTOM;
     let domain = trend_domain(&input.points);
     let scale = build_curve_scale(&input.points);
     let span = (scale.hi - scale.lo).max(1e-6);
@@ -925,13 +1008,19 @@ pub fn paint_trend(kit: &CanvasKit<'_>, input: &TrendInput) {
         let ratio = ((value - scale.lo) / span).clamp(0.0, 1.0) as f32;
         bottom_y - ratio * (bottom_y - top_y)
     };
+    let single_y = match input.points.len() {
+        1 => Some(y_of(input.points[0].value)),
+        _ => None,
+    };
     let tick_style = font_number(TREND_AXIS_SIZE, CURVE_AXIS_INK);
     for tick in &scale.ticks {
         let y = y_of(*tick);
         if y < top_y - 1.0 || y > bottom_y + 1.0 {
             continue;
         }
-        kit.fill_rect(area(left, y, (right_edge - left).max(0.0), 1.0), TREND_RULE);
+        if !single_y.is_some_and(|spot| (spot - y).abs() < 1.5) {
+            kit.fill_rect(area(left, y, (right_edge - left).max(0.0), 1.0), TREND_RULE);
+        }
         sketch::text(
             kit,
             &tick_style,
@@ -940,6 +1029,28 @@ pub fn paint_trend(kit: &CanvasKit<'_>, input: &TrendInput) {
             y + TREND_AXIS_SIZE * 0.36,
             CURVE_AXIS_INK,
         );
+    }
+    let faint_style = font_number(TREND_AXIS_SIZE * 0.92, CURVE_GHOST_INK);
+    let mut half = (scale.lo * 2.0).ceil() / 2.0;
+    while half < scale.hi {
+        if !scale.ticks.iter().any(|tick| (tick - half).abs() < 1e-9) {
+            let y = y_of(half);
+            if y >= top_y - 1.0 && y <= bottom_y + 1.0 {
+                kit.fill_rect(
+                    area(left, y, (right_edge - left).max(0.0), 1.0),
+                    TREND_RULE_FAINT,
+                );
+                sketch::text(
+                    kit,
+                    &faint_style,
+                    &format!("{half:.3}"),
+                    right_edge + TREND_AXIS_LABEL_GAP,
+                    y + TREND_AXIS_SIZE * 0.33,
+                    CURVE_GHOST_INK,
+                );
+            }
+        }
+        half += 0.5;
     }
     let frame_bound = input
         .frame
@@ -974,19 +1085,17 @@ pub fn paint_trend(kit: &CanvasKit<'_>, input: &TrendInput) {
             .collect(),
     };
     if points.len() == 1 {
-        let stamp = trend_stamp_text(&points[0]);
         paint_single(
             kit,
             &nodes,
             &format!("{:.3}", points[0].value),
-            stamp.as_str(),
             left,
             right_edge,
             bottom_y,
         );
         kit.fill_rect(area(left, bottom_y, (right_edge - left).max(0.0), 1.0), TREND_RULE);
         draw_axis_labels(kit, &axis_labels, &measure, width, bottom_y + TREND_AXIS_TEXT_DY);
-        ledger_foot_dated(kit, plan.last_bottom, MARGIN_X, right);
+        trend_foot(kit, plan.last_bottom, MARGIN_X, right);
         return;
     }
     let band_top = nodes
@@ -1017,8 +1126,8 @@ pub fn paint_trend(kit: &CanvasKit<'_>, input: &TrendInput) {
     });
     kit.fill_rect(area(left, bottom_y, (right_edge - left).max(0.0), 1.0), TREND_RULE);
     draw_axis_labels(kit, &axis_labels, &measure, width, bottom_y + TREND_AXIS_TEXT_DY);
-    paint_anchor_labels(kit, &nodes, points, left, right_edge, bottom_y);
-    ledger_foot_dated(kit, plan.last_bottom, MARGIN_X, right);
+    paint_anchor_labels(kit, &nodes, points, left, right_edge);
+    trend_foot(kit, plan.last_bottom, MARGIN_X, right);
 }
 
 pub(super) fn trend_time_labels(

@@ -64,24 +64,27 @@ pub async fn song(ctx: &Ctx<'_>, arg: &str) -> Result<Option<Outgoing>, PluginEr
 }
 
 pub async fn alias(ctx: &Ctx<'_>, arg: &str) -> Result<Option<Outgoing>, PluginError> {
-    let (query, _) = split_difficulty(arg);
+    let (query, wanted) = split_difficulty(arg);
     let query = query.as_str();
     if query.trim().is_empty() {
         return Ok(Some(usage::say(ctx, "alias")));
     }
-    let found = match bridge::resolve_song(ctx.backend, ctx.region, query).await {
-        Ok(Some(found)) => found,
-        Ok(None) => return Ok(Some(reply::notice("没有找到这个曲目"))),
-        Err(error) => return Ok(Some(reply::fail(error.user_message()))),
+    let matched = match resolve_for(ctx, arg, query, wanted).await {
+        Resolved::Song(matched, _) => matched,
+        Resolved::Pick(matched) => {
+            return Ok(Some(reply::pick(root_of(ctx), "alias", query, &matched)))
+        }
+        Resolved::Missing => return Ok(Some(reply::notice("没有找到这个曲目"))),
+        Resolved::Failed(error) => return Ok(Some(reply::fail(error))),
     };
-    let song = &found.matched.best.song;
+    let song = &matched.best.song;
     if song.aliases.is_empty() {
         return Ok(Some(reply::notice("这首曲目还没有收录别名")));
     }
     let mut args = reply::args();
     reply::put(&mut args, "title", song.title.clone());
     reply::put(&mut args, "aliases", song.aliases.join(" / "));
-    for note in found.matched.notes(query) {
+    for note in matched.notes(query) {
         reply::note(&mut args, note);
     }
     Ok(Some(reply::text("song/song.alias", &args)))

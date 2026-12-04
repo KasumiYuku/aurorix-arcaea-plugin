@@ -146,7 +146,7 @@ pub fn pick(root: &str, action: &str, query: &str, found: &SongMatch) -> Outgoin
     let mut all: Vec<&SongHit> = Vec::with_capacity(1 + found.alternatives.len());
     all.push(&found.best);
     all.extend(found.alternatives.iter());
-    put(&mut values, "total", found.total.max(all.len()).to_string());
+    put(&mut values, "total", all.len().to_string());
     for (index, hit) in all.iter().enumerate() {
         row(
             &mut values,
@@ -240,7 +240,7 @@ mod tests {
             2,
         );
         let body = pick("/a", "score", "renegade", &found).body();
-        assert!(body.contains("对上 2 首"), "要报出对上几首");
+        assert!(body.contains("高相关度共 2 首"), "要报出真正列出来的首数");
         assert_eq!(body.matches("qqbot-cmd-input").count(), 2, "一行一首可点");
         assert!(body.contains(r#"text="%2Fa%20score%20renegade""#));
         assert!(body.contains(r#"text="%2Fa%20score%20renegade2""#));

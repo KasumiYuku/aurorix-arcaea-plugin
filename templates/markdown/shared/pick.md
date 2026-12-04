@@ -1,6 +1,6 @@
 ## 检索到多首曲目
 
-> 「{{query}}」对上 {{total}} 首
+> 「{{query}}」高相关度共 {{total}} 首
 
 {{#each rows}}> {{index}}. {{inline label command}}
 {{/each}}

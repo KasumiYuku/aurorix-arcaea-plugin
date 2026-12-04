@@ -1,25 +1,18 @@
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use arc_swap::ArcSwapOption;
 use aurorix_plugin::aurorix_matcher::{
-    DifficultySpec, Field, Hit, JudgeOptions, LevelSpec, QuerySpec, SongCard, SongIndex, Tier,
+    Field, Hit, JudgeOptions, LevelSpec, Match, QuerySpec, SongCard, SongIndex, Tier,
 };
 
 use crate::backend::{ArcBackendNext, Song as BackendSong};
 use crate::commands::bridge::{song_of, ResolvedSong};
-use crate::domain::{MatchKind, SongHit};
+use crate::domain::{MatchKind, SongHit, SongMatch};
 use crate::model::Region;
 
 pub const SEARCH_LIMIT: usize = 20;
-
-pub const SYNC_INTERVAL: Duration = Duration::from_secs(1800);
-
-pub const REFRESH_DEBOUNCE: Duration = Duration::from_secs(30);
-
-pub const TICK: Duration = Duration::from_secs(5);
 
 pub const RETRY_DELAYS: [u64; 5] = [5, 15, 60, 180, 600];
 
@@ -55,10 +48,6 @@ impl Snapshot {
 pub struct ArcaIndex {
     intl: ArcSwapOption<Snapshot>,
     cn: ArcSwapOption<Snapshot>,
-    intl_synced: AtomicI64,
-    cn_synced: AtomicI64,
-    intl_dirty: AtomicBool,
-    cn_dirty: AtomicBool,
 }
 
 impl Default for ArcaIndex {
@@ -72,10 +61,6 @@ impl ArcaIndex {
         Self {
             intl: ArcSwapOption::const_empty(),
             cn: ArcSwapOption::const_empty(),
-            intl_synced: AtomicI64::new(0),
-            cn_synced: AtomicI64::new(0),
-            intl_dirty: AtomicBool::new(false),
-            cn_dirty: AtomicBool::new(false),
         }
     }
 
@@ -84,22 +69,6 @@ impl ArcaIndex {
             &self.cn
         } else {
             &self.intl
-        }
-    }
-
-    fn dirty(&self, region: Region) -> &AtomicBool {
-        if region.is_cn() {
-            &self.cn_dirty
-        } else {
-            &self.intl_dirty
-        }
-    }
-
-    fn synced(&self, region: Region) -> &AtomicI64 {
-        if region.is_cn() {
-            &self.cn_synced
-        } else {
-            &self.intl_synced
         }
     }
 
@@ -131,7 +100,6 @@ impl ArcaIndex {
             matcher: SongIndex::new(cards),
         };
         self.slot(region).store(Some(Arc::new(snapshot)));
-        self.synced(region).store(now(), Ordering::Relaxed);
         total
     }
 
@@ -151,20 +119,36 @@ impl ArcaIndex {
         let snapshot = self.snapshot(region)?;
         let found = snapshot.search(query);
         let total = found.hits.len();
-        let mut hits: Vec<SongHit> = Vec::with_capacity(found.hits.len());
-        let mut songs: Vec<BackendSong> = Vec::with_capacity(found.hits.len());
-        for hit in &found.hits {
+        let picked = match &found.outcome {
+            Match::Exact(hit) | Match::AutoSelected(hit) => std::slice::from_ref(hit),
+            Match::Ambiguous { hits, .. } => hits.as_slice(),
+            Match::NotFound { .. } => return None,
+        };
+        let mut best: Option<SongHit> = None;
+        let mut alternatives: Vec<SongHit> = Vec::new();
+        let mut songs: Vec<BackendSong> = Vec::with_capacity(picked.len());
+        for hit in picked {
             let Some(song) = snapshot.song(&hit.id) else {
                 continue;
             };
-            hits.push(SongHit {
+            let item = SongHit {
                 song: song_of(song.as_ref()),
                 relevance: f64::from(hit.score),
                 matched_by: kind_of(hit),
-            });
+            };
             songs.push(song.as_ref().clone());
+            if best.is_none() {
+                best = Some(item);
+            } else {
+                alternatives.push(item);
+            }
         }
-        let matched = crate::domain::resolve_hits(hits, total, query)?;
+        let matched = SongMatch {
+            best: best?,
+            exact: matches!(found.outcome, Match::Exact(_)),
+            alternatives,
+            total,
+        };
         Some(ResolvedSong { matched, songs })
     }
 
@@ -181,26 +165,6 @@ impl ArcaIndex {
         )
     }
 
-    pub fn due(&self, region: Region, window: Duration) -> bool {
-        let last = self.synced(region).load(Ordering::Relaxed);
-        last == 0 || now() - last >= window.as_secs() as i64
-    }
-
-    pub fn mark_attempt(&self, region: Region) {
-        self.synced(region).store(now(), Ordering::Relaxed);
-    }
-
-    pub fn request_refresh(&self, region: Region) {
-        if !self.due(region, REFRESH_DEBOUNCE) {
-            return;
-        }
-        self.mark_attempt(region);
-        self.dirty(region).store(true, Ordering::Relaxed);
-    }
-
-    fn take_dirty(&self, region: Region) -> bool {
-        self.dirty(region).swap(false, Ordering::Relaxed)
-    }
 }
 
 pub fn install(backend: Arc<ArcBackendNext>) -> Arc<ArcaIndex> {
@@ -234,9 +198,10 @@ pub fn ready(region: Region) -> bool {
     global().map(|index| index.ready(region)).unwrap_or(false)
 }
 
-pub fn request_refresh(region: Region) {
-    if let Some(index) = global() {
-        index.request_refresh(region);
+pub async fn refresh(backend: &ArcBackendNext, region: Region) -> Result<usize, String> {
+    match global() {
+        Some(index) => index.sync(backend, region).await,
+        None => Err(String::from("本地曲库索引尚未安装")),
     }
 }
 
@@ -263,27 +228,6 @@ fn spawn_sync(index: Arc<ArcaIndex>, backend: Arc<ArcBackendNext>) {
                 }
             }
         }
-        let mut last = Instant::now();
-        loop {
-            tokio::time::sleep(TICK).await;
-            for region in crate::model::REGIONS {
-                if !index.take_dirty(region) {
-                    continue;
-                }
-                if let Err(error) = index.sync(&backend, region).await {
-                    eprintln!("arcaea 别名刷新失败（{}）：{error}", region.as_str());
-                }
-            }
-            if last.elapsed() < SYNC_INTERVAL {
-                continue;
-            }
-            last = Instant::now();
-            for region in crate::model::REGIONS {
-                if let Err(error) = index.sync(&backend, region).await {
-                    eprintln!("arcaea 定时同步失败（{}）：{error}", region.as_str());
-                }
-            }
-        }
     });
 }
 
@@ -298,31 +242,9 @@ fn kind_of(hit: &Hit) -> MatchKind {
 }
 
 fn spec() -> QuerySpec {
-    QuerySpec::new(
-        DifficultySpec::from_pairs([
-            ("pst", "past"),
-            ("past", "past"),
-            ("prs", "present"),
-            ("present", "present"),
-            ("ftr", "future"),
-            ("future", "future"),
-            ("byd", "beyond"),
-            ("beyond", "beyond"),
-            ("etr", "eternal"),
-            ("eternal", "eternal"),
-            ("ins", "ins"),
-            ("insane", "ins"),
-        ]),
-        LevelSpec::new(1, 12),
-    )
+    QuerySpec::new(crate::model::difficulty_spec().clone(), LevelSpec::new(1, 12))
 }
 
-fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|span| span.as_secs() as i64)
-        .unwrap_or(0)
-}
 
 #[cfg(test)]
 mod tests {
@@ -406,6 +328,24 @@ mod tests {
             ambiguous.matched.needs_pick("gl"),
             "两首并列时必须让用户选，而不是硬指一首"
         );
+    }
+
+    #[test]
+    fn decision_drives_needs_pick() {
+        let index = index();
+        let fuzzy = index
+            .resolve(Region::Intl, "fracture rayy")
+            .expect("拼错也该给出结论");
+        assert!(
+            !fuzzy.matched.needs_pick("fracture rayy"),
+            "唯一高分领先时不能反过来拦成候选列表"
+        );
+        let tied = index.resolve(Region::Intl, "gl").expect("两首首字母都命中");
+        assert!(
+            tied.matched.needs_pick("gl"),
+            "近分并列必须走候选列表交互"
+        );
+        assert_eq!(tied.matched.alternatives.len(), 1);
     }
 
     #[test]

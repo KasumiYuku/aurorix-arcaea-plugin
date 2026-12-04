@@ -115,21 +115,41 @@ fn sync_result(result: Result<ArcDataSync, BackendError>, dry_run: bool) -> Outg
 
 async fn run_sync(ctx: &Ctx<'_>, dry_run: bool) -> Result<Option<Outgoing>, PluginError> {
     let Some(sender) = ctx.inv.opt_sender.clone() else {
-        return Ok(Some(sync_result(
-            ctx.backend.sync_catalog(dry_run).await,
-            dry_run,
-        )));
+        let result = ctx.backend.sync_catalog(dry_run).await;
+        let synced = result.is_ok() && !dry_run;
+        let out = sync_result(result, dry_run);
+        if synced {
+            refresh_index(ctx).await;
+        }
+        return Ok(Some(out));
     };
     let backend = ctx.backend.clone();
+    let region = ctx.region;
     let scope = hints::current_scope();
     tokio::spawn(async move {
+        let result = backend.sync_catalog(dry_run).await;
+        let synced = result.is_ok() && !dry_run;
         let out = hints::inherit(scope, async {
-            sync_result(backend.sync_catalog(dry_run).await, dry_run).supersede(SYNC_SLOT)
+            sync_result(result, dry_run).supersede(SYNC_SLOT)
         })
         .await;
+        if synced {
+            report_refresh(crate::index::refresh(&backend, region).await);
+        }
         let _ = sender.send(out).await;
     });
     Ok(Some(reply::notice(sync_ack(dry_run)).supersede(SYNC_SLOT)))
+}
+
+async fn refresh_index(ctx: &Ctx<'_>) {
+    report_refresh(crate::index::refresh(ctx.backend, ctx.region).await);
+}
+
+fn report_refresh(result: Result<usize, String>) {
+    match result {
+        Ok(total) => eprintln!("arcaea 曲库同步后本地索引已刷新 {total} 首"),
+        Err(error) => eprintln!("arcaea 曲库同步后刷新本地索引失败：{error}"),
+    }
 }
 
 pub async fn maint(ctx: &Ctx<'_>, arg: &str) -> Result<Option<Outgoing>, PluginError> {

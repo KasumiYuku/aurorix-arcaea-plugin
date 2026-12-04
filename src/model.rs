@@ -1,6 +1,8 @@
 use std::fmt;
 use std::str::FromStr;
+use std::sync::LazyLock;
 
+use aurorix_plugin::aurorix_matcher::DifficultySpec;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
@@ -92,6 +94,33 @@ pub fn diff_display_weight(difficulty: Difficulty) -> u8 {
     }
 }
 
+pub const DIFFICULTY_TOKENS: [(&str, &str); 18] = [
+    ("pst", "past"),
+    ("past", "past"),
+    ("过去", "past"),
+    ("prs", "present"),
+    ("present", "present"),
+    ("现在", "present"),
+    ("ftr", "future"),
+    ("future", "future"),
+    ("未来", "future"),
+    ("byd", "beyond"),
+    ("beyond", "beyond"),
+    ("超越", "beyond"),
+    ("etr", "eternal"),
+    ("eternal", "eternal"),
+    ("永恒", "eternal"),
+    ("ins", "ins"),
+    ("inscribed", "ins"),
+    ("insane", "ins"),
+];
+
+pub fn difficulty_spec() -> &'static DifficultySpec {
+    static SPEC: LazyLock<DifficultySpec> =
+        LazyLock::new(|| DifficultySpec::from_pairs(DIFFICULTY_TOKENS));
+    &SPEC
+}
+
 impl Difficulty {
     pub const ALL: [Difficulty; 6] = [
         Difficulty::Past,
@@ -130,26 +159,29 @@ impl Difficulty {
             .find(|difficulty| i64::from(difficulty.as_upstream()) == code)
     }
 
+    pub fn key(self) -> &'static str {
+        match self {
+            Difficulty::Past => "past",
+            Difficulty::Present => "present",
+            Difficulty::Future => "future",
+            Difficulty::Beyond => "beyond",
+            Difficulty::Eternal => "eternal",
+            Difficulty::Ins => "ins",
+        }
+    }
+
     pub fn parse(text: &str) -> Option<Self> {
         let lowered = text.trim().to_lowercase();
-        let named = match lowered.as_str() {
-            "past" | "过去" => Some(Difficulty::Past),
-            "present" | "现在" => Some(Difficulty::Present),
-            "future" | "未来" => Some(Difficulty::Future),
-            "beyond" | "超越" => Some(Difficulty::Beyond),
-            "eternal" | "永恒" => Some(Difficulty::Eternal),
-            "inscribed" => Some(Difficulty::Ins),
-            other => other
-                .parse::<u8>()
-                .ok()
-                .filter(|slot| *slot <= 4)
-                .and_then(|slot| Difficulty::ALL.into_iter().find(|d| d.rank() == slot)),
-        };
-        named.or_else(|| {
-            Difficulty::ALL
+        if let Some(canonical) = difficulty_spec().canonical(&lowered) {
+            return Difficulty::ALL
                 .into_iter()
-                .find(|difficulty| lowered == difficulty.as_str().to_lowercase())
-        })
+                .find(|difficulty| difficulty.key() == canonical);
+        }
+        lowered
+            .parse::<u8>()
+            .ok()
+            .filter(|slot| *slot <= 4)
+            .and_then(|slot| Difficulty::ALL.into_iter().find(|d| d.rank() == slot))
     }
 
     pub fn rank(self) -> u8 {

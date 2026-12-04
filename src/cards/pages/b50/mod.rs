@@ -490,7 +490,7 @@ pub(super) fn header_stats(input: &B50Input, rows: &[&BoardRow]) -> Vec<(String,
             if input.anchor_upper > 0.0 {
                 out.push((
                     t.texts.stat_anchor.clone(),
-                    format!("{:.2}", input.anchor_upper),
+                    format!("{:.4}", input.anchor_upper),
                 ));
             }
             if let Some(over) = input.over_count {
@@ -502,18 +502,18 @@ pub(super) fn header_stats(input: &B50Input, rows: &[&BoardRow]) -> Vec<(String,
     let mut out = vec![
         (
             best_avg_label(t.texts.stat_best10.as_str(), 10, count),
-            format!("{best10:.5}"),
+            format!("{best10:.4}"),
         ),
         (
             best_avg_label(t.texts.stat_best50.as_str(), 50, count),
-            format!("{best50:.5}"),
+            format!("{best50:.4}"),
         ),
     ];
     let third = match (input.board_stat.clone(), input.board) {
         (Some((label, value)), _) => (label, value),
         (None, None) => (
             t.texts.stat_max_ptt.clone(),
-            format!("{:.5}", input.max_ptt.unwrap_or(best50)),
+            format!("{:.4}", input.max_ptt.unwrap_or(best50)),
         ),
         (None, _) => (t.texts.stat_count.clone(), rows.len().to_string()),
     };
@@ -1086,7 +1086,7 @@ mod tests {
         let stats = header_stats(&window, &rows);
         assert_eq!(stats[0].0, "BEST 10 AVG", "窗口口径: 标签照满榜数写");
         assert_eq!(stats[1].0, "BEST 50 AVG");
-        assert_eq!(stats[1].1, "2.48000", "后端按窗口除, 插件只透传不再除一次");
+        assert_eq!(stats[1].1, "2.4800", "后端按窗口除, 插件只透传不再除一次");
 
         let counted = window.with_averages(Some(12.4), Some(12.4), 10);
         let rows = counted.board_rows();
@@ -1144,7 +1144,7 @@ mod tests {
         let rows = short.board_rows();
         let stats = header_stats(&short, &rows);
         assert_eq!(stats[1].0, "BEST 3 AVG", "不满 50 张时标签写实际条数");
-        assert_eq!(stats[1].1, "9.74013", "值除以实际条数");
+        assert_eq!(stats[1].1, "9.7401", "值除以实际条数");
         assert_eq!(stats[2].0, "F + L ≤ 2");
         assert_eq!(stats[2].1, "3");
     }

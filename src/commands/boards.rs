@@ -53,13 +53,13 @@ fn board_stat(kind: BoardKind, board: &PlayerBoard, picked: &domain::Board) -> (
         BoardKind::X50 => (String::from("只差一个判定"), board.matched.to_string()),
         BoardKind::Nm50 => (
             String::from("平均差 PTT"),
-            format!("{:.2}", picked.mean_gap.unwrap_or(0.0)),
+            format!("{:.4}", picked.mean_gap.unwrap_or(0.0)),
         ),
         BoardKind::Mx50 => (String::from("理论值谱面"), board.matched.to_string()),
         BoardKind::ZeroLoss => (String::from("0LS"), board.matched.to_string()),
         BoardKind::Ol50 if board.has_curve => (
             String::from("能力线"),
-            format!("{:.2}", board.anchor.unwrap_or(0.0)),
+            format!("{:.4}", board.anchor.unwrap_or(0.0)),
         ),
         BoardKind::Ol50 => (
             String::from("平均压力"),

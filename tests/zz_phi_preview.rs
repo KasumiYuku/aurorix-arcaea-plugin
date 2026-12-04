@@ -227,10 +227,10 @@ fn phi_board_heads() {
         ("pm50", Some(BoardKind::Pm50), Some(("PM 覆盖率", "31%"))),
         ("fr50", Some(BoardKind::Fr50), Some(("FR 覆盖率", "48%"))),
         ("x50", Some(BoardKind::X50), Some(("只差一个判定", "23"))),
-        ("nm50", Some(BoardKind::Nm50), Some(("平均差 PTT", "0.42"))),
+        ("nm50", Some(BoardKind::Nm50), Some(("平均差 PTT", "0.4213"))),
         ("mx50", Some(BoardKind::Mx50), Some(("理论值谱面", "2"))),
         ("0ls50", Some(BoardKind::ZeroLoss), Some(("0LS", "12"))),
-        ("ol50", Some(BoardKind::Ol50), Some(("能力线", "12.35"))),
+        ("ol50", Some(BoardKind::Ol50), Some(("能力线", "12.3456"))),
     ];
     for (key, board, stat) in cases {
         let mut data = input(Theme::by_name("phi"));

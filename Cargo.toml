@@ -16,6 +16,7 @@ aurorix-db = { path = "../../Aurorix-Rust/crates/aurorix-db" }
 aurorix-plugin = { path = "../../Aurorix-Rust/crates/aurorix-plugin" }
 aurorix-render = { path = "../../Aurorix-Rust/crates/aurorix-render" }
 aurorix-template = { path = "../../Aurorix-Rust/crates/aurorix-template" }
+rand = "0.8"
 bytes = "1"
 chrono = { version = "0.4", features = ["serde"] }
 futures-util = "0.3"

@@ -2,7 +2,9 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use aurorix_core::Scene;
+use aurorix_core::{FairDeck, Scene};
+use rand::rngs::StdRng;
+use rand::{Rng, SeedableRng};
 use aurorix_plugin::Invocation;
 use aurorix_plugin::{Outgoing, PluginError, RenderCard};
 use aurorix_template::Args;
@@ -175,10 +177,7 @@ fn remember_pick(key: &str) {
 }
 
 fn seed_now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_nanos() as i64)
-        .unwrap_or_default()
+    rand::random::<u64>() as i64
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -189,43 +188,18 @@ pub struct Stage {
     pub label: &'static str,
 }
 
-struct Rng64 {
-    state: u64,
-}
-
-impl Rng64 {
-    fn new(seed: u64) -> Self {
-        Self { state: seed | 1 }
-    }
-
-    fn advance(&mut self) -> u64 {
-        let mut value = self.state;
-        value ^= value << 13;
-        value ^= value >> 7;
-        value ^= value << 17;
-        self.state = value;
-        value
-    }
-
-    fn unit(&mut self) -> f64 {
-        (self.advance() >> 11) as f64 / ((1_u64 << 53) as f64)
-    }
-
-    fn below(&mut self, limit: usize) -> usize {
-        if limit == 0 {
-            return 0;
-        }
-        (self.advance() % limit as u64) as usize
-    }
+fn deck() -> &'static FairDeck {
+    static DECK: OnceLock<FairDeck> = OnceLock::new();
+    DECK.get_or_init(FairDeck::new)
 }
 
 pub fn op_plan(seed: i64) -> Vec<&'static str> {
-    let mut rng = Rng64::new((seed as u64) ^ OP_SEED);
+    let mut rng = StdRng::seed_from_u64((seed as u64) ^ OP_SEED);
     let mut slots: Vec<(f64, &'static str)> = Vec::with_capacity(STEPS);
     for (op, quota) in [(OP_ZOOM, 9_usize), (OP_CLEAR, 2_usize), (OP_NOISE, 4_usize)] {
         for index in 0..quota {
             let mut position = (index as f64 + 0.5) / quota as f64;
-            position += (rng.unit() - 0.5) * 2.0 * OP_JITTER;
+            position += (rng.gen::<f64>() - 0.5) * 2.0 * OP_JITTER;
             slots.push((position, op));
         }
     }
@@ -374,7 +348,47 @@ async fn theme_of(ctx: &Ctx<'_>) -> Theme {
     }
 }
 
+fn jackets() -> &'static std::collections::HashSet<String> {
+    static SET: OnceLock<std::collections::HashSet<String>> = OnceLock::new();
+    SET.get_or_init(|| {
+        let mut out: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let Ok(entries) = std::fs::read_dir(crate::assets_root().join("jackets")) else {
+            return out;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if let Some(stem) = path.file_stem().and_then(|name| name.to_str()) {
+                out.insert(stem.to_string());
+            }
+        }
+        out
+    })
+}
+
+fn draw_local(ctx: &Ctx<'_>) -> Option<Song> {
+    let snapshot = crate::index::global()?.snapshot(ctx.region)?;
+    let covers = jackets();
+    let songs: Vec<&Song> = snapshot
+        .songs()
+        .map(|song| song.as_ref())
+        .filter(|song| covers.contains(&song.song_id))
+        .collect();
+    if songs.is_empty() {
+        return None;
+    }
+    let tags: Vec<u64> = songs
+        .iter()
+        .map(|song| aurorix_core::deck_tag(&song.song_id))
+        .collect();
+    let session = format!("{}:guess", state_key(ctx));
+    let index = deck().draw(&session, &tags)?;
+    Some(songs[index].clone())
+}
+
 async fn draw(ctx: &Ctx<'_>) -> Result<Song, Box<Outgoing>> {
+    if let Some(song) = draw_local(ctx) {
+        return Ok(song);
+    }
     let mut failure: Option<String> = None;
     for _ in 0..DRAW_ATTEMPTS {
         let query = SongQuery::new("").with_sort("random").with_limit(1);
@@ -528,9 +542,8 @@ async fn open(ctx: &Ctx<'_>, key: &str) -> Result<Option<Outgoing>, PluginError>
     };
     let now = Instant::now();
     let seed = seed_now();
-    let mut picker = Rng64::new(seed as u64);
     let variants = crate::cards::guess::GUESS_VARIANTS;
-    let variant = variants[picker.below(variants.len())].to_string();
+    let variant = variants[rand::thread_rng().gen_range(0..variants.len())].to_string();
     let round = Round {
         song_id: song.song_id.clone(),
         title: song.title.clone(),

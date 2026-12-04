@@ -17,9 +17,7 @@ use crate::cards::widgets::PlayerBadge;
 use crate::model::{Difficulty, Grade};
 
 use backdrop::{draw_face_base, draw_result_section};
-use body::{
-    draw_result_gauge, draw_result_grade, draw_result_jacket, draw_result_loss, draw_result_score,
-};
+use body::{draw_result_gauge, draw_result_grade, draw_result_jacket, draw_result_score};
 use buttons::draw_result_buttons;
 use head::{
     draw_result_character, draw_result_clear, draw_result_difficulty, draw_result_titles,
@@ -231,7 +229,6 @@ pub struct ScoreInput {
     pub jacket: Option<String>,
     pub play_at: Option<DateTime<Utc>>,
     pub note: String,
-    pub loss: Option<f64>,
     pub recollection: Option<f64>,
 }
 
@@ -263,7 +260,6 @@ impl ScoreInput {
             jacket: None,
             play_at: None,
             note: String::new(),
-            loss: None,
             recollection: None,
         }
     }
@@ -369,11 +365,6 @@ impl ScoreInput {
 
     pub fn with_note(mut self, note: impl Into<String>) -> Self {
         self.note = note.into();
-        self
-    }
-
-    pub fn with_loss(mut self, loss: f64) -> Self {
-        self.loss = Some(loss);
         self
     }
 
@@ -891,7 +882,6 @@ fn paint_face(kit: &CanvasKit<'_>, input: &ScoreInput, face: Face) {
     draw_result_gauge(kit, input);
     draw_result_score(kit, input);
     draw_result_grade(kit, input);
-    draw_result_loss(kit, input);
     draw_result_counts(kit, input);
     draw_result_top_bar(kit, input, face);
     draw_result_buttons(kit, theme.clone());

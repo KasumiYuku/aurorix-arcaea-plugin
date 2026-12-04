@@ -548,9 +548,6 @@ pub fn score_input(
     if let Some(at) = play_at(record.time_played) {
         input = input.with_play_at(at);
     }
-    if let Some(loss) = record_loss(record) {
-        input = input.with_loss(loss);
-    }
     input
 }
 

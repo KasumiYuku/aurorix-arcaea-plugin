@@ -3,7 +3,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use aurorix_core::FairDeck;
-use aurorix_fx::{compose, Phase, Recipe, Stage, STEPS};
+use aurorix_fx::{compose, Recipe, Stage, STEPS};
 use aurorix_plugin::Invocation;
 use aurorix_plugin::{Outgoing, PluginError, RenderCard};
 use aurorix_template::Args;
@@ -148,12 +148,8 @@ fn deck() -> &'static FairDeck {
     crate::deck()
 }
 
-pub fn stage_label(slot: &Stage) -> &'static str {
-    match slot.phase {
-        Phase::Fog => "迷雾里只剩一点轮廓",
-        Phase::Break => "外壳正在裂开",
-        Phase::Detail => "细节浮出来了",
-    }
+pub fn stage_label(slot: &Stage) -> String {
+    format!("第 {}/{} 步 · {}", slot.step, STEPS, slot.phase.label())
 }
 
 fn pack_label(song: &Song) -> String {
@@ -450,11 +446,14 @@ pub fn spawn_ticker(inv: Invocation, region: Region, backend: ArcBackendNext, ke
             let round = peek_round(&key).unwrap_or(round);
             let left = LIFETIME.saturating_sub(round.started.elapsed()).as_secs();
             let slot = aurorix_fx::stage(round.seed as u64, round.step);
-            let label = stage_label(&slot);
             let theme = theme_of(&ctx).await;
             let card = crate::cards::guess::card(input_of(&round, GuessStage::Question, theme));
             let mut args = reply::args();
-            reply::put(&mut args, "step", format!("{label} · 还剩 {left} 秒"));
+            reply::put(
+                &mut args,
+                "step",
+                format!("{} · 还剩 {left} 秒", stage_label(&slot)),
+            );
             reply::put(&mut args, "hints", round.hints.join("\n"));
             let caption = reply::filled("guess/guess.step", "再看一眼这张曲绘", &args);
             let out = reply::board(reply::card(caption, card), buttons::quiz_board(region))

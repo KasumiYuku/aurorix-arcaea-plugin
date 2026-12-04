@@ -792,7 +792,7 @@ mod tests {
                 .with_recipe(aurorix_fx::compose(seed))
                 .with_fx(fx)
         };
-        assert!(opening.zoom <= 0.30);
+        assert!((0.36..=0.40).contains(&opening.zoom), "{}", opening.zoom);
         assert!(!closing.is_clean(), "末步不许送出完整原画");
         let first = render(&input(opening));
         let last = render(&input(closing));

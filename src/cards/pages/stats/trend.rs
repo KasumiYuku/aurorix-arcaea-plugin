@@ -77,11 +77,9 @@ const CURVE_INK: Color = Color::new(0x3A, 0x33, 0x71, 0xFF);
 
 const CURVE_HALO: Color = Color::new(0xFF, 0xFF, 0xFF, 0x8C);
 
-const TREND_RULE: Color = Color::new(0xDC, 0xDE, 0xE6, 0xFF);
+const TREND_RULE: Color = Color::new(0xEC, 0xEE, 0xF3, 0xFF);
 
-const TREND_RULE_CURRENT: Color = Color::new(0xB9, 0xBD, 0xCB, 0xFF);
-
-const TREND_RULE_FAINT: Color = Color::new(0xE2, 0xE4, 0xEA, 0xFF);
+const TREND_RULE_CURRENT: Color = Color::new(0xD4, 0xD7, 0xE1, 0xFF);
 
 const CURVE_AXIS_INK: Color = Color::new(0x6E, 0x6A, 0x80, 0xFF);
 const CURVE_GHOST_INK: Color = Color::new(0x5A, 0x4F, 0x6A, 0xA6);
@@ -485,7 +483,7 @@ fn trend_bound_line(kit: &CanvasKit<'_>, left: f32, right: f32, y: f32, current:
         kit.fill_rect(area(left, y, (right - left).max(0.0), 1.5), TREND_RULE_CURRENT);
         return;
     }
-    dashed_rule(kit, left, right, y, 1.0, TREND_RULE);
+    dashed_rule(kit, left, right, y, 1.0, with_alpha(TREND_RULE, 0xB4));
 }
 
 fn lttb_indices(xs: &[f32], points: &[TrendPoint], target: usize) -> Vec<usize> {
@@ -1029,28 +1027,6 @@ pub fn paint_trend(kit: &CanvasKit<'_>, input: &TrendInput) {
             y + TREND_AXIS_SIZE * 0.36,
             CURVE_AXIS_INK,
         );
-    }
-    let faint_style = font_number(TREND_AXIS_SIZE * 0.92, CURVE_GHOST_INK);
-    let mut half = (scale.lo * 2.0).ceil() / 2.0;
-    while half < scale.hi {
-        if !scale.ticks.iter().any(|tick| (tick - half).abs() < 1e-9) {
-            let y = y_of(half);
-            if y >= top_y - 1.0 && y <= bottom_y + 1.0 {
-                kit.fill_rect(
-                    area(left, y, (right_edge - left).max(0.0), 1.0),
-                    TREND_RULE_FAINT,
-                );
-                sketch::text(
-                    kit,
-                    &faint_style,
-                    &format!("{half:.3}"),
-                    right_edge + TREND_AXIS_LABEL_GAP,
-                    y + TREND_AXIS_SIZE * 0.33,
-                    CURVE_GHOST_INK,
-                );
-            }
-        }
-        half += 0.5;
     }
     let frame_bound = input
         .frame

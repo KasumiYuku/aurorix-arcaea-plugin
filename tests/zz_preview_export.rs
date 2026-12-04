@@ -2,7 +2,7 @@ use aurorix_arcaea_plugin::cards::guess::{paint, request, GuessInput, GuessStage
 use aurorix_arcaea_plugin::cards::harness::Harness;
 use aurorix_arcaea_plugin::cards::theme;
 use aurorix_arcaea_plugin::domain::Song;
-use aurorix_fx::{Effect, Recipe, Stage, STEPS};
+use aurorix_fx::{Recipe, Stage, STEPS, VARIANTS};
 use aurorix_render::skia_safe::Rect;
 use aurorix_render::{CanvasKit, RenderRequest};
 
@@ -14,44 +14,11 @@ const GRID_SCALE: f32 = 0.6;
 
 const OUT: &str = "/tmp/guess_preview/arcaea";
 
-const TEXTURES: [Effect; 4] = [
-    Effect::Mosaic,
-    Effect::Halftone,
-    Effect::Scanlines,
-    Effect::PixelSort,
-];
-
-const HEROES: [(&str, Effect); 8] = [
-    ("tile_shuffle", Effect::TileShuffle),
-    ("voronoi", Effect::Voronoi),
-    ("spotlight", Effect::Spotlight),
-    ("duotone", Effect::Duotone),
-    ("neon_edge", Effect::NeonEdge),
-    ("prism_echo", Effect::PrismEcho),
-    ("polar", Effect::Polar),
-    ("glitch", Effect::Glitch),
-];
-
 fn rows() -> Vec<(&'static str, Recipe)> {
-    let all = aurorix_fx::variants();
-    let mut out = Vec::new();
-    for (index, (name, hero)) in HEROES.iter().enumerate() {
-        let candidates: Vec<&Recipe> = all
-            .iter()
-            .filter(|recipe| recipe.hero == *hero && recipe.complement.is_some())
-            .collect();
-        let picked = if candidates.is_empty() {
-            Recipe {
-                hero: *hero,
-                complement: None,
-                texture: TEXTURES[index % TEXTURES.len()],
-            }
-        } else {
-            candidates[index % candidates.len()].clone()
-        };
-        out.push((*name, picked));
-    }
-    out
+    VARIANTS
+        .iter()
+        .map(|variant| (variant.key(), *variant))
+        .collect()
 }
 
 fn nodes(seed: i64) -> [(&'static str, GuessStage, Stage); 5] {

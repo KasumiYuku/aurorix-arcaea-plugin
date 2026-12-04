@@ -149,7 +149,10 @@ fn deck() -> &'static FairDeck {
 }
 
 pub fn stage_label(slot: &Stage) -> String {
-    format!("第 {}/{} 步 · {}", slot.step, STEPS, slot.phase.label())
+    if slot.label.is_empty() {
+        return format!("第 {}/{} 步", slot.step, STEPS);
+    }
+    format!("第 {}/{} 步 · {}", slot.step, STEPS, slot.label)
 }
 
 fn pack_label(song: &Song) -> String {
@@ -233,7 +236,7 @@ fn input_of(round: &Round, stage: GuessStage, theme: Theme) -> GuessInput {
         .with_round(round.round)
         .with_theme(theme)
         .with_hints(hints.as_slice())
-        .with_recipe(round.recipe.clone())
+        .with_recipe(round.recipe)
         .with_fx(slot)
 }
 

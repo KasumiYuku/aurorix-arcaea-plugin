@@ -548,6 +548,9 @@ pub fn score_input(
     if let Some(at) = play_at(record.time_played) {
         input = input.with_play_at(at);
     }
+    if let Some(loss) = record_loss(record) {
+        input = input.with_loss(loss);
+    }
     input
 }
 
@@ -735,10 +738,14 @@ pub fn probe_of(song: Option<&dto::Song>, record: &dto::ScoreRecord) -> ChartPro
 }
 
 pub fn record_loss(record: &dto::ScoreRecord) -> Option<f64> {
-    match record.has_judgement {
-        Some(false) => None,
-        _ => record.lose_score,
+    if record.loss_exact == Some(false) {
+        return None;
     }
+    let trusted = record.has_judgement != Some(false) || record.loss_exact == Some(true);
+    if !trusted {
+        return None;
+    }
+    record.lose_score
 }
 
 pub fn probe_of_chart(

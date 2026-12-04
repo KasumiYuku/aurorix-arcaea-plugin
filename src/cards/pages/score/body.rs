@@ -351,6 +351,28 @@ pub(super) fn draw_result_score(kit: &CanvasKit<'_>, input: &ScoreInput) {
     );
 }
 
+pub(super) fn draw_result_loss(kit: &CanvasKit<'_>, input: &ScoreInput) {
+    let Some(loss) = input.loss else {
+        return;
+    };
+    let label = font_text(19.0);
+    let value = font_score(24.0);
+    let text = format!("{loss:.4}");
+    let gap = dr(14.0);
+    let value_w = width(kit, &value, &text);
+    let label_w = width(kit, &label, "LOSS SCORE");
+    let left = dr(640.0) - (label_w + gap + value_w) / 2.0;
+    put_left(kit, &label, "LOSS SCORE", left, dvy(486.0), WHITE);
+    put_left(
+        kit,
+        &value,
+        &text,
+        left + label_w + gap,
+        dvy(486.0),
+        WHITE,
+    );
+}
+
 pub(super) fn draw_result_grade(kit: &CanvasKit<'_>, input: &ScoreInput) {
     let Some(image) = image_of(kit, grade_asset(input.grade)) else {
         return;

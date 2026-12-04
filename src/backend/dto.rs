@@ -186,6 +186,8 @@ pub struct ScoreRecord {
     pub object_amount: i32,
     #[serde(default, alias = "LoseScore")]
     pub lose_score: Option<f64>,
+    #[serde(default, alias = "LossExact")]
+    pub loss_exact: Option<bool>,
     #[serde(default, alias = "EquivalentFar")]
     pub equivalent_far: i32,
     #[serde(default, alias = "HasJudgement")]

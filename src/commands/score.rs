@@ -335,10 +335,7 @@ async fn recent_rendered(
     }
     let input = bridge::score_input(record, &identity, &prefs, theme, &level);
     let notes = stale_notes(&play.meta);
-    let loss = match ctx.region.is_cn() {
-        true => bridge::record_loss(record),
-        false => None,
-    };
+    let loss = bridge::record_loss(record);
     let outgoing = play_outgoing(
         record,
         "最近一次游玩",

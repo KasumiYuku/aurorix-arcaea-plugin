@@ -529,25 +529,28 @@ pub fn stroke_skew(kit: &CanvasKit<'_>, rect: Rect, lean: f32, thick: f32, color
 }
 
 pub fn focus_source(image: &aurorix_render::skia_safe::Image, rect: Rect, focus: f32) -> Rect {
-    let source_width = image.width() as f32;
-    let source_height = image.height() as f32;
+    let source = (image.width() as f32, image.height() as f32);
+    let (left, top, width, height) = cover_box(source, rect, focus);
+    Rect::from_xywh(left, top, width, height)
+}
+
+pub fn cover_box(source: (f32, f32), rect: Rect, focus: f32) -> (f32, f32, f32, f32) {
+    let (source_width, source_height) = source;
     if source_width <= 0.0 || source_height <= 0.0 {
-        return Rect::from_xywh(0.0, 0.0, 0.0, 0.0);
+        return (0.0, 0.0, 0.0, 0.0);
     }
     let target_width = rect.width().abs().max(1.0);
     let target_height = rect.height().abs().max(1.0);
-    let scale = (source_width / target_width).max(source_height / target_height);
-    let width = (target_width * scale).min(source_width);
-    let height = (target_height * scale).min(source_height);
+    let scale = (source_width / target_width).min(source_height / target_height);
+    let width = (target_width * scale).min(source_width).round().max(1.0);
+    let height = (target_height * scale)
+        .min(source_height)
+        .round()
+        .max(1.0);
     let left = (source_width - width) / 2.0;
-    let free = source_height - height;
-    let top = (free * focus.clamp(0.0, 1.0)).clamp(0.0, free.max(0.0));
-    Rect::from_xywh(
-        left.round(),
-        top.round(),
-        width.round().max(1.0).min(source_width),
-        height.round().max(1.0).min(source_height),
-    )
+    let free = (source_height - height).max(0.0);
+    let top = (free * focus.clamp(0.0, 1.0)).clamp(0.0, free);
+    (left.round(), top.round(), width, height)
 }
 
 pub fn image_fill(kit: &CanvasKit<'_>, image: &aurorix_render::skia_safe::Image, rect: Rect) {
@@ -794,4 +797,54 @@ pub fn footer_baseline(height: f32) -> f32 {
 
 pub fn three_decimals(value: f64) -> String {
     format!("{:.3}", value.max(0.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn card() -> Rect {
+        area(0.0, 0.0, CARD_W, CARD_H)
+    }
+
+    #[test]
+    fn cover_box_keeps_the_card_aspect_instead_of_stretching() {
+        let (left, top, width, height) = cover_box((1024.0, 1024.0), card(), 0.38);
+        let target = CARD_W / CARD_H;
+        assert!(
+            ((width / height) - target).abs() < 0.02,
+            "取景框必须和卡片同比例, 实际 {width}×{height}"
+        );
+        assert!(width <= 1024.0 && height <= 1024.0, "取景框不能超出原图");
+        assert!(height < 1024.0, "方图只能裁出一条横带, 不能整张塞进卡片");
+        assert_eq!(left, 0.0, "横带左右已经占满, 不该留白");
+        let expected = (1024.0 - height) * 0.38;
+        assert!((top - expected).abs() <= 1.0, "焦点要落在 38% 的位置");
+    }
+
+    #[test]
+    fn cover_box_crops_the_other_axis_for_tall_cards() {
+        let (left, _, width, height) = cover_box((1000.0, 1000.0), area(0.0, 0.0, 200.0, 400.0), 0.5);
+        assert!(((width / height) - 0.5).abs() < 0.02, "竖向卡片同理, 实际 {width}×{height}");
+        assert!(width < 1000.0 && height <= 1000.0);
+        assert!(
+            (left - (1000.0 - width) / 2.0).abs() <= 1.0,
+            "裁掉的空白要左右平分"
+        );
+    }
+
+    #[test]
+    fn cover_box_up_scales_small_sources_without_breaking_the_ratio() {
+        let (_, _, width, height) = cover_box((100.0, 60.0), card(), 0.5);
+        assert_eq!(width, 100.0, "横向已经占满, 只能从纵向裁");
+        assert!(
+            ((width / height) - CARD_W / CARD_H).abs() < 0.05,
+            "小图放大也要保住比例, 实际 {width}×{height}"
+        );
+    }
+
+    #[test]
+    fn cover_box_survives_a_missing_image() {
+        assert_eq!(cover_box((0.0, 0.0), card(), 0.5), (0.0, 0.0, 0.0, 0.0));
+    }
 }

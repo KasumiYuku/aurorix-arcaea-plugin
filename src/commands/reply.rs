@@ -86,11 +86,15 @@ pub fn bare() -> Outgoing {
 pub const USAGE_BUTTON: &str = "重新输入";
 
 pub fn usage(body: impl Into<String>, fill: &str) -> Outgoing {
+    command(body, USAGE_BUTTON, fill)
+}
+
+pub fn command(body: impl Into<String>, label: &str, fill: &str) -> Outgoing {
     let mut button = aurorix_buttons::Button {
         id: String::from("usage.refill"),
         render_data: aurorix_buttons::RenderData {
-            label: String::from(USAGE_BUTTON),
-            visited_label: String::from(USAGE_BUTTON),
+            label: String::from(label),
+            visited_label: String::from(label),
             style: aurorix_buttons::ButtonStyle::Blue,
         },
         action: aurorix_buttons::Action::default(),

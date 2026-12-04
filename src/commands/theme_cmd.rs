@@ -8,6 +8,8 @@ use crate::model::Prefs;
 
 pub const GALLERY_ORDER: [ThemePage; 2] = [ThemePage::B50, ThemePage::Score];
 
+pub const THEME_BUTTON: &str = "查看主题商城";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThemeOption {
     pub name: String,
@@ -173,12 +175,16 @@ pub async fn theme(ctx: &Ctx<'_>, arg: &str) -> Result<Option<Outgoing>, PluginE
             None => options.clone(),
         };
         let Some(index) = resolve_choice(wanted, &list) else {
-            let mut text = match target {
+            let head = match target {
                 Some(page) => format!("{}里没有「{wanted}」", page.gallery_label()),
                 None => format!("没有名为「{wanted}」的主题"),
             };
-            text.push_str(format!("\n\n{}", option_list(&options)).as_str());
-            return Ok(Some(reply::notice(text)));
+            let body = format!("{head}\n\n主题商城里有全部主题、别名和预览。");
+            return Ok(Some(reply::command(
+                body,
+                THEME_BUTTON,
+                format!("{root} theme").as_str(),
+            )));
         };
         let Some(repo) = repo else {
             return Ok(Some(reply::fail("插件数据库还没准备好")));

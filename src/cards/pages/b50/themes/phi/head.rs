@@ -35,8 +35,8 @@ const PTT_MID: f32 = 0.36;
 
 const LABELS: [Difficulty; 4] = [
     Difficulty::Future,
-    Difficulty::Beyond,
     Difficulty::Eternal,
+    Difficulty::Beyond,
     Difficulty::Ins,
 ];
 

@@ -92,7 +92,7 @@ pub const SIZE_SUB: f32 = 17.0;
 
 pub const CARD_SEP: &str = " > ";
 
-pub const CARD_FOCUS_Y: f32 = 0.38;
+pub const CARD_FOCUS_Y: f32 = 0.0;
 
 pub const SKEW: f32 = 0.2679492;
 
@@ -846,5 +846,20 @@ mod tests {
     #[test]
     fn cover_box_survives_a_missing_image() {
         assert_eq!(cover_box((0.0, 0.0), card(), 0.5), (0.0, 0.0, 0.0, 0.0));
+    }
+}
+
+#[cfg(test)]
+mod focus_tests {
+    use super::*;
+
+    #[test]
+    fn card_cover_starts_from_the_top_so_heads_survive() {
+        let (_, top, _, _) = cover_box(
+            (1024.0, 1024.0),
+            area(0.0, 0.0, CARD_W, CARD_H),
+            CARD_FOCUS_Y,
+        );
+        assert_eq!(top, 0.0, "很多曲绘的人头在最上面, 取景必须贴着上沿");
     }
 }

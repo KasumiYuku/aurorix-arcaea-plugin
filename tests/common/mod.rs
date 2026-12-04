@@ -334,10 +334,8 @@ fn guess_input() -> guess::GuessInput {
         theme: Theme::official(),
         footer_note: String::new(),
         seed: Some(20251120),
-        level: Some(0.5),
-        zoom: Some(0.4),
-        interference: Some(0.5),
-        variant: Some(String::from(guess::VARIANT_GLITCH)),
+        recipe: aurorix_fx::compose(20251120),
+        fx: aurorix_fx::stage(20251120, 6),
         code: Some(String::from("1A2B3C")),
     }
 }

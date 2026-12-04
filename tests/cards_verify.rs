@@ -1138,10 +1138,8 @@ fn case_532(page: &GoGuessPage) -> guess::GuessInput {
         theme: Theme::official(),
         footer_note: String::new(),
         seed: Some(page.seed),
-        level: Some(page.level),
-        zoom: Some(page.zoom),
-        interference: Some(page.interference),
-        variant: Some(page.variant.clone()),
+        recipe: aurorix_fx::compose(page.seed as u64),
+        fx: aurorix_fx::stage(page.seed as u64, 6),
         code: Some(page.code.clone()),
     }
 }

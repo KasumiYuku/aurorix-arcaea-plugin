@@ -3,8 +3,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use aurorix_core::FairDeck;
-use rand::rngs::StdRng;
-use rand::{Rng, SeedableRng};
+use aurorix_fx::{compose, Phase, Recipe, Stage, STEPS};
 use aurorix_plugin::Invocation;
 use aurorix_plugin::{Outgoing, PluginError, RenderCard};
 use aurorix_template::Args;
@@ -18,38 +17,6 @@ use crate::model::Region;
 pub const STEP_INTERVAL: Duration = Duration::from_secs(10);
 
 pub const LIFETIME: Duration = Duration::from_secs(165);
-
-pub const STEPS: usize = 15;
-
-pub const OPEN_ZOOM: f64 = 0.26;
-
-pub const OPEN_LEVEL: f64 = 0.24;
-
-pub const OPEN_NOISE: f64 = 0.85;
-
-pub const ZOOM_STEP: f64 = 1.15;
-
-pub const LEVEL_STEP: f64 = 0.27;
-
-pub const LEVEL_MAX: f64 = 0.78;
-
-pub const NOISE_DECAY: f64 = 0.77;
-
-pub const OP_JITTER: f64 = 0.04;
-
-pub const OP_SEED: u64 = 0x5EED_2A17;
-
-pub const OP_ZOOM: &str = "zoom";
-
-pub const OP_CLEAR: &str = "clear";
-
-pub const OP_NOISE: &str = "noise";
-
-pub const OP_ZOOM_LABEL: &str = "视野扩大";
-
-pub const OP_CLEAR_LABEL: &str = "清晰度上升";
-
-pub const OP_NOISE_LABEL: &str = "干扰减弱";
 
 pub const HINT_COOLDOWN: Duration = Duration::from_secs(20);
 
@@ -90,7 +57,7 @@ struct Round {
     hint_at: Instant,
     answered: bool,
     seed: i64,
-    variant: String,
+    recipe: Recipe,
     step: usize,
 }
 
@@ -177,63 +144,16 @@ fn seed_now() -> i64 {
     rand::random::<u64>() as i64
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Stage {
-    pub zoom: f64,
-    pub level: f64,
-    pub noise: f64,
-    pub label: &'static str,
-}
-
 fn deck() -> &'static FairDeck {
     crate::deck()
 }
 
-pub fn op_plan(seed: i64) -> Vec<&'static str> {
-    let mut rng = StdRng::seed_from_u64((seed as u64) ^ OP_SEED);
-    let mut slots: Vec<(f64, &'static str)> = Vec::with_capacity(STEPS);
-    for (op, quota) in [(OP_ZOOM, 9_usize), (OP_CLEAR, 2_usize), (OP_NOISE, 4_usize)] {
-        for index in 0..quota {
-            let mut position = (index as f64 + 0.5) / quota as f64;
-            position += (rng.gen::<f64>() - 0.5) * 2.0 * OP_JITTER;
-            slots.push((position, op));
-        }
+pub fn stage_label(slot: &Stage) -> &'static str {
+    match slot.phase {
+        Phase::Fog => "迷雾里只剩一点轮廓",
+        Phase::Break => "外壳正在裂开",
+        Phase::Detail => "细节浮出来了",
     }
-    slots.sort_by(|left, right| {
-        left.0
-            .partial_cmp(&right.0)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    slots.into_iter().map(|(_, op)| op).collect()
-}
-
-pub fn stage_at(seed: i64, step: usize) -> Stage {
-    let plan = op_plan(seed);
-    let last = step.clamp(1, STEPS + 1);
-    let mut stage = Stage {
-        zoom: OPEN_ZOOM,
-        level: OPEN_LEVEL,
-        noise: OPEN_NOISE,
-        label: "",
-    };
-    for op in plan.iter().take(last - 1) {
-        match *op {
-            OP_ZOOM => {
-                stage.zoom = (stage.zoom * ZOOM_STEP).min(1.0);
-                stage.label = OP_ZOOM_LABEL;
-            }
-            OP_CLEAR => {
-                stage.level = (stage.level + LEVEL_STEP).min(LEVEL_MAX);
-                stage.label = OP_CLEAR_LABEL;
-            }
-            OP_NOISE => {
-                stage.noise *= NOISE_DECAY;
-                stage.label = OP_NOISE_LABEL;
-            }
-            _ => {}
-        }
-    }
-    stage
 }
 
 fn pack_label(song: &Song) -> String {
@@ -307,22 +227,18 @@ fn same_song(song: &Song, round: &Round) -> bool {
 }
 
 fn input_of(round: &Round, stage: GuessStage, theme: Theme) -> GuessInput {
-    let slot = stage_at(round.seed, round.step);
     let mut song = crate::domain::Song::new(round.song_id.clone(), round.title.clone());
     song.artist = round.artist.clone();
     let hints: Vec<&str> = round.hints.iter().map(String::as_str).collect();
-    let level = if stage.is_answer() { 1.0 } else { slot.level };
-    let noise = if stage.is_answer() { 0.0 } else { slot.noise };
+    let slot = aurorix_fx::stage(round.seed as u64, round.step);
     GuessInput::of(&song, stage)
         .with_jacket(round.jacket.clone())
         .with_seed(round.seed)
         .with_round(round.round)
         .with_theme(theme)
         .with_hints(hints.as_slice())
-        .with_level(level)
-        .with_zoom(slot.zoom)
-        .with_interference(noise)
-        .with_variant(round.variant.clone())
+        .with_recipe(round.recipe.clone())
+        .with_fx(slot)
 }
 
 fn caption_of(id: &str, fallback: &str, args: &Args) -> Outgoing {
@@ -533,12 +449,8 @@ pub fn spawn_ticker(inv: Invocation, region: Region, backend: ArcBackendNext, ke
             bump_step(&key);
             let round = peek_round(&key).unwrap_or(round);
             let left = LIFETIME.saturating_sub(round.started.elapsed()).as_secs();
-            let slot = stage_at(round.seed, round.step);
-            let label = if slot.label.is_empty() {
-                "再看一眼这张曲绘"
-            } else {
-                slot.label
-            };
+            let slot = aurorix_fx::stage(round.seed as u64, round.step);
+            let label = stage_label(&slot);
             let theme = theme_of(&ctx).await;
             let card = crate::cards::guess::card(input_of(&round, GuessStage::Question, theme));
             let mut args = reply::args();
@@ -570,8 +482,6 @@ async fn open(ctx: &Ctx<'_>, key: &str) -> Result<Option<Outgoing>, PluginError>
     };
     let now = Instant::now();
     let seed = seed_now();
-    let variants = crate::cards::guess::GUESS_VARIANTS;
-    let variant = variants[rand::thread_rng().gen_range(0..variants.len())].to_string();
     let round = Round {
         song_id: song.song_id.clone(),
         title: song.title.clone(),
@@ -588,7 +498,7 @@ async fn open(ctx: &Ctx<'_>, key: &str) -> Result<Option<Outgoing>, PluginError>
         hint_at: now,
         answered: false,
         seed,
-        variant,
+        recipe: compose(seed as u64),
         step: 1,
     };
     if let Ok(mut map) = rounds().lock() {
@@ -722,7 +632,7 @@ mod tests {
             hint_at: started,
             answered: false,
             seed: 7,
-            variant: String::from(crate::cards::guess::GUESS_VARIANTS[0]),
+            recipe: compose(7),
             step: 0,
         }
     }

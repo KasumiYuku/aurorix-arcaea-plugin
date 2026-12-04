@@ -229,7 +229,7 @@ fn input_of(round: &Round, stage: GuessStage, theme: Theme) -> GuessInput {
     let mut song = crate::domain::Song::new(round.song_id.clone(), round.title.clone());
     song.artist = round.artist.clone();
     let hints: Vec<&str> = round.hints.iter().map(String::as_str).collect();
-    let slot = aurorix_fx::stage(round.seed as u64, round.step);
+    let slot = crate::cards::guess::stage_of(round.seed, round.step);
     GuessInput::of(&song, stage)
         .with_jacket(round.jacket.clone())
         .with_seed(round.seed)
@@ -448,7 +448,7 @@ pub fn spawn_ticker(inv: Invocation, region: Region, backend: ArcBackendNext, ke
             bump_step(&key);
             let round = peek_round(&key).unwrap_or(round);
             let left = LIFETIME.saturating_sub(round.started.elapsed()).as_secs();
-            let slot = aurorix_fx::stage(round.seed as u64, round.step);
+            let slot = crate::cards::guess::stage_of(round.seed, round.step);
             let theme = theme_of(&ctx).await;
             let card = crate::cards::guess::card(input_of(&round, GuessStage::Question, theme));
             let mut args = reply::args();

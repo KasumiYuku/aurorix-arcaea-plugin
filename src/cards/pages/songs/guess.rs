@@ -396,6 +396,10 @@ fn draw_plate(kit: &CanvasKit<'_>, plate: &Plate, frame: Rect) {
     kit.image_rect(&image, frame);
 }
 
+pub fn stage_of(seed: i64, step: usize) -> Stage {
+    aurorix_fx::stage_with(aurorix_fx::Curve::ARCAEA, seed as u64, step)
+}
+
 pub fn request(input: &GuessInput) -> RenderRequest {
     let (width, height) = input.stage.size();
     crate::cards::harness::card_request(width, height)
@@ -627,7 +631,7 @@ mod tests {
             .with_round(3)
             .with_seed(seed)
             .with_recipe(aurorix_fx::compose(seed as u64))
-            .with_fx(aurorix_fx::stage(seed as u64, 6))
+            .with_fx(stage_of(seed, 6))
     }
 
     fn render(input: &GuessInput) -> Vec<u8> {
@@ -783,8 +787,8 @@ mod tests {
     #[test]
     fn case_168() {
         let seed = 0x5EED_u64;
-        let opening = aurorix_fx::stage(seed, 1);
-        let closing = aurorix_fx::stage(seed, aurorix_fx::STEPS);
+        let opening = stage_of(seed as i64, 1);
+        let closing = stage_of(seed as i64, aurorix_fx::STEPS);
         let input = |fx: Stage| {
             GuessInput::question()
                 .with_song("acheron")
@@ -840,14 +844,14 @@ mod tests {
             .with_fx(fx)
             .with_code("1A2B3C")
         };
-        let warm = build(GuessStage::Question, aurorix_fx::stage(seed as u64, 1));
+        let warm = build(GuessStage::Question, stage_of(seed as i64, 1));
         let _ = bench_once(&harness, &warm);
         let mut frames = Vec::new();
         let mut bytes = 0;
         for step in 1..=aurorix_fx::STEPS {
             let input = build(
                 GuessStage::Question,
-                aurorix_fx::stage(seed as u64, step),
+                stage_of(seed as i64, step),
             );
             let (ms, size) = bench_once(&harness, &input);
             println!("step {step:02}: {ms:7.1} ms  {:5} KB", size / 1024);

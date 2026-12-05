@@ -1553,6 +1553,10 @@ impl HisRecord {
         self
     }
 
+    pub fn has_judgement(&self) -> bool {
+        self.perfect > 0 || self.far > 0 || self.lost > 0
+    }
+
     pub fn judge_text(&self) -> String {
         format!("P{} F{} L{}", self.perfect, self.far, self.lost)
     }
@@ -2391,6 +2395,14 @@ mod tests {
         let harness = Harness::new();
         let bytes = harness.render(request, |kit| paint_his(kit, &input));
         assert!(!decode(&bytes).expect("解码").blank());
+    }
+
+    #[test]
+    fn unjudged_history_rows_show_no_judgement() {
+        let record = HisRecord::new("2026-11-28 21:45", 9_110_753, 0);
+        assert!(!record.has_judgement(), "缺判定的行不能当成 0 判定");
+        let judged = record.with_perfect(901).with_judgement(109, 38);
+        assert!(judged.has_judgement());
     }
 
     #[test]

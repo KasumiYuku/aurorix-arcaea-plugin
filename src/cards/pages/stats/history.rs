@@ -240,11 +240,18 @@ fn paint_his_row(kit: &CanvasKit<'_>, row: Rect, record: &HisRecord, first: bool
     let (x, base, _) = history_cell_at(row, HISTORY_COL_JUDGE, HISTORY_JUDGE_SIZE);
     let style = font_text(HISTORY_JUDGE_SIZE, INK_SUB);
     let mut cursor = x;
-    let pure = match record.normal_perfect > 0 {
-        true => format!("P{}(-{})", record.perfect, record.normal_perfect),
-        false => format!("P{}", record.perfect),
+    let segments = match record.has_judgement() {
+        true => vec![
+            match record.normal_perfect > 0 {
+                true => format!("P{}(-{})", record.perfect, record.normal_perfect),
+                false => format!("P{}", record.perfect),
+            },
+            format!("F{}", record.far),
+            format!("L{}", record.lost),
+        ],
+        false => vec![String::from("—")],
     };
-    for segment in [pure, format!("F{}", record.far), format!("L{}", record.lost)] {
+    for segment in segments {
         let text = format!("{segment}  ");
         cursor += sketch::text(kit, &style, &text, cursor, base, INK_SUB);
     }

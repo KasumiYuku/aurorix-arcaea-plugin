@@ -721,17 +721,12 @@ impl SelectInput {
 
     pub fn hero_keys(&self) -> Vec<String> {
         let row = self.selected_row();
+        let difficulty = row.as_ref().map_or(self.selected, |row| row.difficulty);
         let id = row
             .map(|row| row.song_id)
             .filter(|id| !id.trim().is_empty())
             .unwrap_or_else(|| self.song_id.clone());
-        if id.trim().is_empty() {
-            return Vec::new();
-        }
-        let mut keys = vec![
-            format!("jacket_thumbs/{id}.jpg"),
-            format!("jackets/{id}.jpg"),
-        ];
+        let mut keys = jacket_keys_for(&id, difficulty);
         if let Some(jacket) = &self.jacket {
             let key = jacket.trim();
             if !key.is_empty() && !keys.iter().any(|seen| seen == key) {
@@ -742,12 +737,7 @@ impl SelectInput {
     }
 
     pub fn row_keys(row: &SelectRow, jacket: Option<&str>) -> Vec<String> {
-        let mut keys: Vec<String> = Vec::new();
-        let id = row.song_id.trim();
-        if !id.is_empty() {
-            keys.push(format!("jacket_thumbs/{id}.jpg"));
-            keys.push(format!("jackets/{id}.jpg"));
-        }
+        let mut keys = jacket_keys_for(&row.song_id, row.difficulty);
         if let Some(jacket) = jacket {
             let key = jacket.trim();
             if !key.is_empty() && !keys.iter().any(|seen| seen == key) {
@@ -756,6 +746,28 @@ impl SelectInput {
         }
         keys
     }
+}
+
+fn jacket_keys_for(id: &str, difficulty: Difficulty) -> Vec<String> {
+    let id = id.trim();
+    if id.is_empty() {
+        return Vec::new();
+    }
+    let suffix = crate::cards::song::difficulty_suffix(difficulty);
+    let mut keys: Vec<String> = Vec::with_capacity(4);
+    if !id.ends_with(&format!("_{suffix}")) {
+        for candidate in [
+            format!("jacket_thumbs/{id}_{suffix}.jpg"),
+            format!("jackets/{id}_{suffix}.jpg"),
+        ] {
+            if crate::assets_root().join(&candidate).is_file() {
+                keys.push(candidate);
+            }
+        }
+    }
+    keys.push(format!("jacket_thumbs/{id}.jpg"));
+    keys.push(format!("jackets/{id}.jpg"));
+    keys
 }
 
 pub fn row_top(slot: usize) -> f64 {

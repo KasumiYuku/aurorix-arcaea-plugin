@@ -566,29 +566,46 @@ fn select_row(song: &dto::Song, difficulty: Difficulty, selected: bool) -> Selec
         .with_bpm(song.bpm_display(difficulty))
 }
 
-async fn nearby_rows(ctx: &Ctx<'_>, picked: &dto::Song, difficulty: Difficulty) -> Vec<SelectRow> {
-    let constant = constant_of(picked, difficulty);
-    let mut pool: Vec<dto::Song> = Vec::new();
-    if constant > 0.0 {
-        let filter = format!(
-            "rating_class={} && constant>={:.1} && constant<={:.1}",
-            difficulty.as_upstream(),
+fn ladder_filter(difficulty: Difficulty, constant: f64, window: bool) -> String {
+    let mut filter = format!(
+        "rating_class={} and difficulty_label=\"{}\"",
+        difficulty.as_upstream(),
+        difficulty.as_str()
+    );
+    if window && constant > 0.0 {
+        filter.push_str(&format!(
+            " and constant>={:.1} and constant<={:.1}",
             (constant - RAND_LADDER_SPAN).max(0.0),
             constant + RAND_LADDER_SPAN
-        );
-        match ctx
-            .backend
-            .songs(
-                ctx.region,
-                SongQuery::new("")
-                    .with_filter(filter)
-                    .with_limit(RAND_LADDER_POOL),
-            )
-            .await
-        {
-            Ok(result) => pool = result.items.into_iter().map(|hit| hit.song).collect(),
-            Err(_) => pool.clear(),
-        }
+        ));
+    }
+    filter
+}
+
+async fn ladder_pool(ctx: &Ctx<'_>, filter: String) -> Vec<dto::Song> {
+    match ctx
+        .backend
+        .songs(
+            ctx.region,
+            SongQuery::new("")
+                .with_filter(filter)
+                .with_limit(RAND_LADDER_POOL),
+        )
+        .await
+    {
+        Ok(result) => result.items.into_iter().map(|hit| hit.song).collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
+async fn nearby_rows(ctx: &Ctx<'_>, picked: &dto::Song, difficulty: Difficulty) -> Vec<SelectRow> {
+    let constant = constant_of(picked, difficulty);
+    let mut pool = Vec::new();
+    if constant > 0.0 {
+        pool = ladder_pool(ctx, ladder_filter(difficulty, constant, true)).await;
+    }
+    if pool.is_empty() {
+        pool = ladder_pool(ctx, ladder_filter(difficulty, constant, false)).await;
     }
     pool.retain(|song| song.song_id != picked.song_id);
     pool.retain(|song| constant_of(song, difficulty) > 0.0);
@@ -677,5 +694,17 @@ mod rand_tests {
     fn chart_for_falls_back_to_the_preferred_chart_without_conditions() {
         let song = fixture();
         assert_eq!(chart_for(&song, None), Some(Difficulty::Future));
+    }
+
+    #[test]
+    fn ladder_filter_uses_the_dsl_operators_the_backend_accepts() {
+        let filter = ladder_filter(Difficulty::Future, 9.8, true);
+        assert!(!filter.contains("&&"), "实际：{filter}");
+        assert_eq!(
+            filter,
+            "rating_class=2 and difficulty_label=\"FTR\" and constant>=9.5 and constant<=10.1"
+        );
+        let wide = ladder_filter(Difficulty::Beyond, 10.4, false);
+        assert_eq!(wide, "rating_class=3 and difficulty_label=\"BYD\"");
     }
 }

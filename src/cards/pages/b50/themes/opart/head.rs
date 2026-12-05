@@ -1,7 +1,7 @@
 use aurorix_render::skia_safe::{canvas::SrcRectConstraint, Paint, Rect};
 use aurorix_render::CanvasKit;
 
-use crate::cards::pages::b50::{header, header_stats, B50Input};
+use crate::cards::pages::b50::{header, header_stats, B50Input, STAT_DECIMALS};
 use crate::cards::sketch;
 
 use super::super::board_kicker;
@@ -144,7 +144,7 @@ fn rank_stat(kit: &CanvasKit<'_>, input: &B50Input, label_baseline: f32, number_
 }
 
 fn stats(kit: &CanvasKit<'_>, input: &B50Input) {
-    let rows = header_stats(input, &input.board_rows());
+    let rows = header_stats(input, &input.board_rows(), STAT_DECIMALS);
     let shown = rows.len().clamp(1, 3);
     let right = W - M;
     let height = (HEAD_BOTTOM - M) / shown as f32;

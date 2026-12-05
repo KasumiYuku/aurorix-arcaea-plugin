@@ -12,6 +12,12 @@ use crate::model::Difficulty;
 
 pub const SONG_BOARD_LIMIT: u32 = 5;
 
+pub const RAND_POOL: u32 = 24;
+
+pub const RAND_LADDER_SPAN: f64 = 0.3;
+
+pub const RAND_LADDER_POOL: u32 = 24;
+
 pub async fn song(ctx: &Ctx<'_>, arg: &str) -> Result<Option<Outgoing>, PluginError> {
     let (query, wanted) = split_difficulty(arg);
     let query = query.as_str();
@@ -168,41 +174,43 @@ pub async fn play(ctx: &Ctx<'_>, arg: &str) -> Result<Option<Outgoing>, PluginEr
 }
 
 pub async fn rand(ctx: &Ctx<'_>, arg: &str) -> Result<Option<Outgoing>, PluginError> {
-    let (raw, wanted) = split_difficulty(arg);
-    let raw = raw.as_str();
-    let parsed = match domain::Filter::parse(raw) {
-        Ok(parsed) => parsed,
-        Err(_) => Some(domain::Filter::text_only(raw)),
+    let root = root_of(ctx);
+    let filter = match domain::Filter::parse(arg) {
+        Ok(filter) => filter,
+        Err(error) => {
+            let body = format!(
+                "{error}\n\n可以写定数区间、等级、难度、曲包名，比如 {root} rand ftr 9.6-10.2"
+            );
+            return Ok(Some(reply::usage(body, format!("{root} rand ").as_str())));
+        }
     };
-    let text = parsed
+    let text = filter
         .as_ref()
         .map(|filter| filter.text.clone())
         .unwrap_or_default();
-    let dsl = parsed
+    let dsl = filter
         .as_ref()
         .map(domain::Filter::to_dsl)
         .unwrap_or_default();
     let mut query = SongQuery::new(text)
         .with_sort("random")
-        .with_limit(1);
-    let filtered = !dsl.is_empty();
-    if filtered {
+        .with_limit(RAND_POOL);
+    if !dsl.is_empty() {
         query = query.with_filter(dsl);
     }
-    let local = if !filtered {
-        crate::commands::guess_cmd::draw_any(ctx)
-    } else {
-        None
+    let local = match filter.is_none() {
+        true => crate::commands::guess_cmd::draw_any(ctx),
+        false => None,
     };
     let picked = match local {
         Some(song) => Some(song),
         None => match ctx.backend.songs(ctx.region, query).await {
-            Ok(result) => result.items.first().map(|hit| hit.song.clone()),
+            Ok(result) => result.items.into_iter().map(|hit| hit.song).next(),
             Err(error) => return Ok(Some(reply::fail(error.user_message()))),
         },
     };
     let Some(picked) = picked else {
-        let condition = parsed
+        let condition = filter
             .as_ref()
             .map(domain::Filter::describe)
             .unwrap_or_default();
@@ -215,7 +223,7 @@ pub async fn rand(ctx: &Ctx<'_>, arg: &str) -> Result<Option<Outgoing>, PluginEr
             "没有符合条件的曲目（{condition}），可以放宽一点条件再试"
         ))));
     };
-    let Some(difficulty) = wanted.or_else(|| preferred_chart(&picked)) else {
+    let Some(difficulty) = chart_for(&picked, filter.as_ref()) else {
         return Ok(Some(reply::notice("这首曲目还没有录入谱面")));
     };
     let rows = nearby_rows(ctx, &picked, difficulty).await;
@@ -232,7 +240,7 @@ pub async fn rand(ctx: &Ctx<'_>, arg: &str) -> Result<Option<Outgoing>, PluginEr
     );
     Ok(Some(reply::board(
         reply::card(reply::bare(), crate::cards::select::card(input)),
-        buttons::rand_board(ctx.region, raw, &picked.title),
+        buttons::rand_board(ctx.region, arg.trim(), &picked.title),
     )))
 }
 
@@ -496,6 +504,35 @@ fn preferred_chart(song: &dto::Song) -> Option<Difficulty> {
         .and_then(|chart| chart.difficulty_kind())
 }
 
+fn chart_for(song: &dto::Song, filter: Option<&domain::Filter>) -> Option<Difficulty> {
+    let Some(filter) = filter else {
+        return preferred_chart(song);
+    };
+    let center = filter.constant.center();
+    let mut best: Option<(f64, f64, Difficulty)> = None;
+    for chart in &song.charts {
+        let Some(difficulty) = chart.difficulty_kind() else {
+            continue;
+        };
+        let constant = chart.constant.unwrap_or(0.0);
+        if !filter.keeps_chart(difficulty, constant) {
+            continue;
+        }
+        let gap = (constant - center).abs();
+        let better = match best {
+            None => true,
+            Some((held_gap, held_constant, _)) => {
+                gap < held_gap || (gap == held_gap && constant > held_constant)
+            }
+        };
+        if better {
+            best = Some((gap, constant, difficulty));
+        }
+    }
+    best.map(|(_, _, difficulty)| difficulty)
+        .or_else(|| preferred_chart(song))
+}
+
 fn constant_of(song: &dto::Song, difficulty: Difficulty) -> f64 {
     song.chart(difficulty)
         .and_then(|chart| chart.constant)
@@ -521,15 +558,18 @@ async fn nearby_rows(ctx: &Ctx<'_>, picked: &dto::Song, difficulty: Difficulty) 
     let mut pool: Vec<dto::Song> = Vec::new();
     if constant > 0.0 {
         let filter = format!(
-            "constant>={:.1} && constant<={:.1}",
-            (constant - 0.3).max(0.0),
-            constant + 0.3
+            "rating_class={} && constant>={:.1} && constant<={:.1}",
+            difficulty.as_upstream(),
+            (constant - RAND_LADDER_SPAN).max(0.0),
+            constant + RAND_LADDER_SPAN
         );
         match ctx
             .backend
             .songs(
                 ctx.region,
-                SongQuery::new("").with_filter(filter).with_limit(24),
+                SongQuery::new("")
+                    .with_filter(filter)
+                    .with_limit(RAND_LADDER_POOL),
             )
             .await
         {
@@ -537,16 +577,8 @@ async fn nearby_rows(ctx: &Ctx<'_>, picked: &dto::Song, difficulty: Difficulty) 
             Err(_) => pool.clear(),
         }
     }
-    if pool.is_empty() {
-        if let Ok(result) = ctx
-            .backend
-            .songs(ctx.region, SongQuery::new("").with_limit(60))
-            .await
-        {
-            pool = result.items.into_iter().map(|hit| hit.song).collect();
-        }
-    }
     pool.retain(|song| song.song_id != picked.song_id);
+    pool.retain(|song| constant_of(song, difficulty) > 0.0);
     pool.sort_by(|left, right| {
         let left_gap = (constant_of(left, difficulty) - constant).abs();
         let right_gap = (constant_of(right, difficulty) - constant).abs();
@@ -574,4 +606,52 @@ async fn rand_player(ctx: &Ctx<'_>) -> Option<SelectPlayer> {
     let prefs = crate::commands::prefs_of(ctx, &repo).await;
     let identity = player.identity.named(account.name.as_str());
     Some(bridge::select_player_of(&identity, &prefs))
+}
+
+#[cfg(test)]
+mod rand_tests {
+    use super::*;
+
+    const CHARTS: &str = r#"{"rating_class":0,"difficulty":"PST","rating_display":"4","constant":4.5},
+        {"rating_class":1,"difficulty":"PRS","rating_display":"7","constant":7.6},
+        {"rating_class":2,"difficulty":"FTR","rating_display":"9+","constant":9.8}"#;
+
+    fn fixture() -> dto::Song {
+        let body = format!(r#"{{"song_id":"s1","title":"T","charts":[{CHARTS}]}}"#);
+        serde_json::from_str(body.as_str()).expect("曲目 fixture 必须可解析")
+    }
+
+    fn parsed(raw: &str) -> domain::Filter {
+        domain::Filter::parse(raw)
+            .expect("条件必须可解析")
+            .expect("必须解析出条件")
+    }
+
+    #[test]
+    fn chart_for_follows_the_requested_difficulty() {
+        let song = fixture();
+        let filter = parsed("prs");
+        assert_eq!(
+            chart_for(&song, Some(&filter)),
+            Some(Difficulty::Present),
+            "写 prs 就该抽 PRS 那一格"
+        );
+    }
+
+    #[test]
+    fn chart_for_picks_the_chart_inside_the_constant_window() {
+        let song = fixture();
+        let filter = parsed("prs ftr 9.6-10.0");
+        assert_eq!(
+            chart_for(&song, Some(&filter)),
+            Some(Difficulty::Future),
+            "多难度时要用定数窗口挑出真正命中的那一格"
+        );
+    }
+
+    #[test]
+    fn chart_for_falls_back_to_the_preferred_chart_without_conditions() {
+        let song = fixture();
+        assert_eq!(chart_for(&song, None), Some(Difficulty::Future));
+    }
 }

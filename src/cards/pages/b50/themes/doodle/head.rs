@@ -2,7 +2,7 @@ use aurorix_render::skia_safe::Point;
 use aurorix_render::CanvasKit;
 
 use crate::cards::avatar;
-use crate::cards::pages::b50::{header_stats, B50Input};
+use crate::cards::pages::b50::{header_stats, B50Input, STAT_DECIMALS};
 use crate::cards::sketch;
 
 use crate::domain::BoardKind;
@@ -244,7 +244,7 @@ fn stats_note(kit: &CanvasKit<'_>, input: &B50Input) {
     let (x, y, width, height) = STATS;
     let pivot = center(STATS);
     let board_rows = input.board_rows();
-    let rows = header_stats(input, &board_rows);
+    let rows = header_stats(input, &board_rows, STAT_DECIMALS);
     deco::rotated(kit, pivot.x, pivot.y, -0.9, || {
         deco::note_panel(kit, deco::area(x, y, width, height), TEAL, 12.0, DASH_W, INK);
         let step = 62.0;

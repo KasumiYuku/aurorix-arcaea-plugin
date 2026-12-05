@@ -12,7 +12,7 @@ use super::{
     NICKNAME_RIGHT, NICKNAME_SIZE, PANEL_INK, PANEL_TOP, PILL_INK, PILL_PAD, PILL_SIZE,
     PILL_TEXT_INK, PILL_TOP, PLATE_NOTE_BASELINE, PLATE_NOTE_SIZE, PLATE_TITLE_BASELINE,
     PLATE_TITLE_SIZE, RANK_ACCENT, RANK_BADGE_TOP, SCORE_INK, SKEW, STATS_BAR_H, STATS_COLS,
-    STATS_GAP, STATS_LIFT, STATS_PAD, STATS_SIZE,
+    PLATE_STAT_DECIMALS, STATS_GAP, STATS_LIFT, STATS_PAD, STATS_SIZE,
 };
 
 const FALLBACK_AVATAR: &str = "char_icons/光_hikari_0_icon.png";
@@ -80,7 +80,7 @@ fn plate(kit: &CanvasKit<'_>, input: &B50Input) {
 
 fn board_note(input: &B50Input) -> String {
     let rows = input.board_rows();
-    let parts: Vec<String> = header_stats(input, &rows)
+    let parts: Vec<String> = header_stats(input, &rows, PLATE_STAT_DECIMALS)
         .into_iter()
         .map(|(label, value)| format!("{label} {value}"))
         .collect();

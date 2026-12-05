@@ -1237,7 +1237,7 @@ fn draw_avatar(kit: &CanvasKit<'_>, input: &B50Input) {
 
 fn draw_stats(kit: &CanvasKit<'_>, input: &B50Input, rows: &[&BoardRow]) {
     let t = skin();
-    let stats = header_stats(input, rows);
+    let stats = header_stats(input, rows, STAT_DECIMALS);
     if stats.is_empty() {
         return;
     }

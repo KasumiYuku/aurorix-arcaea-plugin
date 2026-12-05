@@ -94,6 +94,8 @@ pub const CARD_SEP: &str = " > ";
 
 pub const CARD_FOCUS_Y: f32 = 0.0;
 
+pub const PLATE_STAT_DECIMALS: usize = 4;
+
 pub const SKEW: f32 = 0.2679492;
 
 pub const SCENE_SCALE: f32 = 1920.0 / 2072.0;

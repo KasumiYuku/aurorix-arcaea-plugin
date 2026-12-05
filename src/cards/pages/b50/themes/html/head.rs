@@ -2,7 +2,7 @@ use aurorix_render::skia_safe::Rect;
 use aurorix_render::CanvasKit;
 
 use crate::cards::avatar::{self, Avatar};
-use crate::cards::pages::b50::{header_stats, B50Input};
+use crate::cards::pages::b50::{header_stats, B50Input, STAT_DECIMALS};
 use crate::cards::sketch;
 use crate::domain::BoardKind;
 
@@ -90,7 +90,7 @@ fn identity(kit: &CanvasKit<'_>, input: &B50Input) {
 
 fn stats(kit: &CanvasKit<'_>, input: &B50Input) {
     let rows = input.board_rows();
-    let items = header_stats(input, rows.as_slice());
+    let items = header_stats(input, rows.as_slice(), STAT_DECIMALS);
     if items.is_empty() {
         return;
     }

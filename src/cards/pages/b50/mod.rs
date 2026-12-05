@@ -478,7 +478,9 @@ fn tick_ink(board: Option<BoardKind>, row: &BoardRow) -> Color {
     }
 }
 
-pub(super) fn header_stats(input: &B50Input, rows: &[&BoardRow]) -> Vec<(String, String)> {
+pub const STAT_DECIMALS: usize = 5;
+
+pub(super) fn header_stats(input: &B50Input, rows: &[&BoardRow], decimals: usize) -> Vec<(String, String)> {
     let t = skin();
     let top10: Vec<&BoardRow> = rows.iter().take(10).copied().collect();
     let best10 = input.best10_avg.unwrap_or_else(|| mean_rating(&top10));
@@ -490,7 +492,7 @@ pub(super) fn header_stats(input: &B50Input, rows: &[&BoardRow]) -> Vec<(String,
             if input.anchor_upper > 0.0 {
                 out.push((
                     t.texts.stat_anchor.clone(),
-                    format!("{:.4}", input.anchor_upper),
+                    format!("{input_anchor:.decimals$}", input_anchor = input.anchor_upper),
                 ));
             }
             if let Some(over) = input.over_count {
@@ -502,18 +504,18 @@ pub(super) fn header_stats(input: &B50Input, rows: &[&BoardRow]) -> Vec<(String,
     let mut out = vec![
         (
             best_avg_label(t.texts.stat_best10.as_str(), 10, count),
-            format!("{best10:.4}"),
+            format!("{best10:.decimals$}"),
         ),
         (
             best_avg_label(t.texts.stat_best50.as_str(), 50, count),
-            format!("{best50:.4}"),
+            format!("{best50:.decimals$}"),
         ),
     ];
     let third = match (input.board_stat.clone(), input.board) {
         (Some((label, value)), _) => (label, value),
         (None, None) => (
             t.texts.stat_max_ptt.clone(),
-            format!("{:.4}", input.max_ptt.unwrap_or(best50)),
+            format!("{:.decimals$}", input.max_ptt.unwrap_or(best50)),
         ),
         (None, _) => (t.texts.stat_count.clone(), rows.len().to_string()),
     };
@@ -1083,14 +1085,14 @@ mod tests {
     fn case_218_avg_labels_follow_denominator() {
         let window = sample_input(10, 0, true).with_averages(Some(12.4), Some(2.48), 0);
         let rows = window.board_rows();
-        let stats = header_stats(&window, &rows);
+        let stats = header_stats(&window, &rows, STAT_DECIMALS);
         assert_eq!(stats[0].0, "BEST 10 AVG", "窗口口径: 标签照满榜数写");
         assert_eq!(stats[1].0, "BEST 50 AVG");
-        assert_eq!(stats[1].1, "2.4800", "后端按窗口除, 插件只透传不再除一次");
+        assert_eq!(stats[1].1, "2.48000", "后端按窗口除, 插件只透传不再除一次");
 
         let counted = window.with_averages(Some(12.4), Some(12.4), 10);
         let rows = counted.board_rows();
-        let stats = header_stats(&counted, &rows);
+        let stats = header_stats(&counted, &rows, STAT_DECIMALS);
         assert_eq!(stats[0].0, "BEST 10 AVG");
         assert_eq!(stats[1].0, "BEST 10 AVG", "条数口径: 分母就是后端的 count");
     }
@@ -1142,9 +1144,9 @@ mod tests {
             .with_averages(Some(9.740133), Some(9.740133), 3)
             .with_board_stat("F + L ≤ 2", "3");
         let rows = short.board_rows();
-        let stats = header_stats(&short, &rows);
+        let stats = header_stats(&short, &rows, STAT_DECIMALS);
         assert_eq!(stats[1].0, "BEST 3 AVG", "不满 50 张时标签写实际条数");
-        assert_eq!(stats[1].1, "9.7401", "值除以实际条数");
+        assert_eq!(stats[1].1, "9.74013", "值除以实际条数");
         assert_eq!(stats[2].0, "F + L ≤ 2");
         assert_eq!(stats[2].1, "3");
     }

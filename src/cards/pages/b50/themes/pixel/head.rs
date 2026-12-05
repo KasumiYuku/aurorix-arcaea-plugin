@@ -2,7 +2,7 @@ use aurorix_render::skia_safe::{canvas::SrcRectConstraint, ClipOp, Paint, Rect};
 use aurorix_render::CanvasKit;
 
 use crate::cards::avatar;
-use crate::cards::pages::b50::{header, header_stats, B50Input};
+use crate::cards::pages::b50::{header, header_stats, B50Input, STAT_DECIMALS};
 use crate::cards::sketch;
 
 use super::super::board_name;
@@ -127,7 +127,7 @@ fn spaced_code(code: &str) -> String {
 }
 
 fn profile(kit: &CanvasKit<'_>, input: &B50Input) {
-    let items: Vec<(String, String)> = header_stats(input, &input.board_rows())
+    let items: Vec<(String, String)> = header_stats(input, &input.board_rows(), STAT_DECIMALS)
         .into_iter()
         .take(STAT_COLS)
         .collect();

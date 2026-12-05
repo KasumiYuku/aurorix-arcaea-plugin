@@ -88,6 +88,15 @@ impl Span {
         Self::range(low, low + 0.9)
     }
 
+    pub fn center(&self) -> f64 {
+        match (self.min_set, self.max_set) {
+            (true, true) => (self.min + self.max) / 2.0,
+            (true, false) => self.min,
+            (false, true) => self.max,
+            (false, false) => 0.0,
+        }
+    }
+
     pub fn on(&self) -> bool {
         self.min_set || self.max_set
     }

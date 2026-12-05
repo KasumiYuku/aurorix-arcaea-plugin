@@ -508,6 +508,19 @@ fn chart_for(song: &dto::Song, filter: Option<&domain::Filter>) -> Option<Diffic
     let Some(filter) = filter else {
         return preferred_chart(song);
     };
+    let allowed = |difficulty: Difficulty| {
+        filter.keeps_chart(difficulty, constant_of(song, difficulty))
+    };
+    if !filter.constant.on() && filter.levels.is_empty() {
+        return preferred_chart(song)
+            .filter(|difficulty| allowed(*difficulty))
+            .or_else(|| {
+                song.charts
+                    .iter()
+                    .filter_map(|chart| chart.difficulty_kind())
+                    .find(|difficulty| allowed(*difficulty))
+            });
+    }
     let center = filter.constant.center();
     let mut best: Option<(f64, f64, Difficulty)> = None;
     for chart in &song.charts {
@@ -646,6 +659,17 @@ mod rand_tests {
             chart_for(&song, Some(&filter)),
             Some(Difficulty::Future),
             "多难度时要用定数窗口挑出真正命中的那一格"
+        );
+    }
+
+    #[test]
+    fn chart_for_keeps_the_preferred_chart_for_text_only_filters() {
+        let song = fixture();
+        let filter = parsed("T");
+        assert_eq!(
+            chart_for(&song, Some(&filter)),
+            Some(Difficulty::Future),
+            "只写曲名时不能退化成最小定数的那一格"
         );
     }
 
